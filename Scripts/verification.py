@@ -169,14 +169,14 @@ def run():
     report["separateChecks"] = []
     failed = False
     for suite in SUITES:
-        if execute(suite, ["swift", "test", "--force-resolved-versions", "--no-parallel", "--filter", suite]):
+        if execute(suite, ["swift", "test", "--force-resolved-versions", "--no-parallel", "-Xswiftc", "-Osize", "--filter", suite]):
             report["suites"].append(suite)
         else:
             failed = True
         save()
     project = ["-project", "Andiamo.xcodeproj", "-scheme", "Andiamo",
                "-onlyUsePackageVersionsFromResolvedFile", "CODE_SIGNING_ALLOWED=NO",
-               "ONLY_ACTIVE_ARCH=YES", "SWIFT_ENABLE_EXPLICIT_MODULES=NO"]
+               "ONLY_ACTIVE_ARCH=YES", "SWIFT_ENABLE_EXPLICIT_MODULES=NO", "SWIFT_OPTIMIZATION_LEVEL=-Osize"]
     used = 0
     for name, device in PHONES.items():
         destination = f"platform=iOS Simulator,name={device},OS=26.5"

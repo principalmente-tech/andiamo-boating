@@ -299,9 +299,9 @@ struct FollowReview: View {
           let before = old.indices.contains(i) ? old[i] : nil
           let after = new.indices.contains(i) ? new[i] : nil
           if before != after {
-            Text(
-              "Point \(i+1) · " + (before?.minutes ?? "New") + " → " + (after?.minutes ?? "Removed")
-            )
+            let previous = before?.minutes ?? "New"
+            let updated = after?.minutes ?? "Removed"
+            Text(verbatim: "Point \(i+1) · \(previous) → \(updated)")
           }
         }
       }

@@ -9,14 +9,14 @@ results=$(mktemp -d)
 xcodebuild -version
 xcodebuild -showsdks
 xcrun simctl list devices available
-swift test --force-resolved-versions
+swift test --force-resolved-versions --no-parallel -Xswiftc -Osize
 locks=Andiamo.xcodeproj/project.xcworkspace/xcshareddata/swiftpm
 mkdir -p "$locks"
 cp Package.resolved "$locks/"
 for device in 'iPhone 17' 'iPhone 17e' 'iPhone 17 Pro Max'
 do
   xcodebuild clean build test -project Andiamo.xcodeproj -scheme Andiamo \
-    -onlyUsePackageVersionsFromResolvedFile ONLY_ACTIVE_ARCH=YES SWIFT_ENABLE_EXPLICIT_MODULES=NO -parallel-testing-enabled NO \
+    -onlyUsePackageVersionsFromResolvedFile ONLY_ACTIVE_ARCH=YES SWIFT_ENABLE_EXPLICIT_MODULES=NO SWIFT_OPTIMIZATION_LEVEL=-Osize -parallel-testing-enabled NO \
     -destination "platform=iOS Simulator,name=$device,OS=26.5" \
     -resultBundlePath "$results/$device.xcresult" CODE_SIGNING_ALLOWED=NO
 done

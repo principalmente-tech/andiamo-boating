@@ -627,9 +627,9 @@ struct TripStrip: View {
     ForEach(trip.alarmEvents.indices, id: \.self) { index in
       let event = trip.alarmEvents[index]
       let place = event.leg.map { " · Leg \($0)" } ?? ""
-      Text(
-        trip.stamp(event.time) + " · " + event.category.rawValue + " · " + event.change + place
-          + (event.muted ? " · Muted" : ""))
+      let muted = event.muted ? " · Muted" : ""
+      let change = event.change + place + muted
+      Text(verbatim: "\(trip.stamp(event.time)) · \(event.category.rawValue) · \(change)")
     }
     ForEach(state.marks.filter { $0.owner == trip.id && $0.cleared != nil }) { mark in
       Text("MOB history · #\(mark.number)").bold()
@@ -684,10 +684,10 @@ struct TripStrip: View {
       }
     }
     ForEach(Array(trip.stops.enumerated()), id: \.offset) { index, stop in
-      Text(
-        (stop.arrival ? "Arrival · " : "Stop \(index+1) · ") + trip.stamp(stop.start, dated: true)
-          + " – "
-          + (stop.left.map { trip.stamp($0) } ?? (trip.end == nil ? "Here now" : "Trip end")))
+      let title = stop.arrival ? "Arrival" : "Stop \(index+1)"
+      let start = trip.stamp(stop.start, dated: true)
+      let end = stop.left.map { trip.stamp($0) } ?? (trip.end == nil ? "Here now" : "Trip end")
+      Text(verbatim: "\(title) · \(start) – \(end)")
       Text(stop.fix?.point.coordinates ?? "Position unavailable")
       if trip.interrupted(stop) { Text("Stay includes a recording gap").bold() }
     }

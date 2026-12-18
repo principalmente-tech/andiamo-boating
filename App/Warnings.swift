@@ -118,9 +118,9 @@ struct BulletinDates: View {
       } else {
         Text("Downloaded date unknown")
       }
-      Text(
-        "Valid for " + (check.issued?.chartTime ?? "unknown start") + " – "
-          + (check.until?.chartTime ?? "unknown end"))
+      let start = check.issued?.chartTime ?? "unknown start"
+      let end = check.until?.chartTime ?? "unknown end"
+      Text(verbatim: "Valid for \(start) – \(end)")
       Text("Last attempt " + (check.attempted?.chartTime ?? "unknown"))
       Text("Last successful check " + (check.successful?.chartTime ?? "unknown"))
     }.font(.subheadline.monospacedDigit())

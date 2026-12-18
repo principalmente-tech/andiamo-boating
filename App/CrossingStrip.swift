@@ -433,21 +433,23 @@ struct CrossingStrip: View {
     let next = mark.flatMap { leg.step(from: $0.nm, forward: true) }
     let label = mark == nil && !leg.samples.isEmpty ? "Reading…" : caption(mark, t)
     if !leg.samples.isEmpty {
+      let heading: String = title + " · " + label
+      let spoken: String = mark?.spoken(t) ?? "Unavailable"
+      let age: String = mark.map { ", " + $0.age(at: model.board.now) } ?? ""
       Button {
         expanded = expanded == home ? nil : home
       } label: {
-        instrumentLabel(leg, mark, home, title + " · " + label)
-      }.buttonStyle(.plain)
-        .accessibilityIdentifier(home ? "crossing-home" : "crossing-out")
-        .accessibilityLabel(title + " · " + label)
-        .accessibilityValue(
-          mark.map { $0.spoken(t) + ", " + $0.age(at: model.board.now) } ?? "Unavailable"
-        )
-        .accessibilityFocused($active, equals: home)
-        .accessibilityHint("Adjust along the route or open readings and gaps")
-        .accessibilityAdjustableAction { change in
-          move(leg, change == .increment ? next : previous, home)
-        }
+        instrumentLabel(leg, mark, home, heading)
+      }
+      .buttonStyle(.plain)
+      .accessibilityIdentifier(home ? "crossing-home" : "crossing-out")
+      .accessibilityLabel(Text(verbatim: heading))
+      .accessibilityValue(Text(verbatim: spoken + age))
+      .accessibilityFocused($active, equals: home)
+      .accessibilityHint("Adjust along the route or open readings and gaps")
+      .accessibilityAdjustableAction { change in
+        move(leg, change == .increment ? next : previous, home)
+      }
       if passes.count > 1 {
         Text("\(passes.count) passes · Choose passage time")
         ForEach(passes.indices, id: \.self) { i in
