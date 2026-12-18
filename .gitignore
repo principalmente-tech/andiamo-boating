@@ -1,0 +1,13 @@
+.tools/
+.build/
+.swiftpm/
+DerivedData/
+xcuserdata/
+*.xcuserstate
+*.p12
+*.mobileprovision
+.env*
+*.pem
+*.key
+*.xcconfig
+.DS_Store

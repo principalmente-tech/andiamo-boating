@@ -1,0 +1,28 @@
+name: Andiamo simulator
+on:
+  push:
+    branches: [verification/51344253db0a9e02]
+permissions:
+  contents: read
+jobs:
+  simulator:
+    if: github.repository == 'principalmente-tech/andiamo-boating' && github.event.repository.private == false
+    runs-on: macos-26
+    timeout-minutes: 45
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_26.6.app/Contents/Developer
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+          fetch-depth: 1
+      - name: Locked package and unsigned simulators
+        timeout-minutes: 41
+        run: python3 -Bu Scripts/verification.py
+      - if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          path: ${{ runner.temp }}/evidence
+          name: native-${{ github.sha }}-${{ github.run_attempt }}
+          retention-days: 1
+          if-no-files-found: error

@@ -1,0 +1,150 @@
+// !$*UTF8*$!
+{
+    archiveVersion = 1;
+    classes = {};
+    objectVersion = 56;
+    objects = {
+        200000000000000000000015 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Seabed.swift; sourceTree = "<group>";};
+        200000000000000000000016 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Departures.swift; sourceTree = "<group>";};
+        200000000000000000000018 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Fuel.swift; sourceTree = "<group>";};
+        200000000000000000000019 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BoatLibrary.swift; sourceTree = "<group>";};
+        200000000000000000000020 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TripBoat.swift; sourceTree = "<group>";};
+        200000000000000000000022 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Bays.swift; sourceTree = "<group>";};
+        200000000000000000000023 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Recording.swift; sourceTree = "<group>";};
+        200000000000000000000028 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StayStrip.swift; sourceTree = "<group>";};
+        200000000000000000000029 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StayInspection.swift; sourceTree = "<group>";};
+        200000000000000000000024 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Guidance.swift; sourceTree = "<group>";};
+        200000000000000000000027 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Alarms.swift; sourceTree = "<group>";};
+        200000000000000000000026 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Diversion.swift; sourceTree = "<group>";};
+        200000000000000000000025 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Detour.swift; sourceTree = "<group>";};
+        200000000000000000000021 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Stops.swift; sourceTree = "<group>";};
+        200000000000000000000017 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CrossingStrip.swift; sourceTree = "<group>";};
+        500000000000000000000015 = {isa = PBXBuildFile; fileRef = 200000000000000000000015;};
+        500000000000000000000016 = {isa = PBXBuildFile; fileRef = 200000000000000000000016;};
+        500000000000000000000018 = {isa = PBXBuildFile; fileRef = 200000000000000000000018;};
+        500000000000000000000019 = {isa = PBXBuildFile; fileRef = 200000000000000000000019;};
+        500000000000000000000020 = {isa = PBXBuildFile; fileRef = 200000000000000000000020;};
+        500000000000000000000022 = {isa = PBXBuildFile; fileRef = 200000000000000000000022;};
+        500000000000000000000023 = {isa = PBXBuildFile; fileRef = 200000000000000000000023;};
+        500000000000000000000028 = {isa = PBXBuildFile; fileRef = 200000000000000000000028;};
+        500000000000000000000029 = {isa = PBXBuildFile; fileRef = 200000000000000000000029;};
+        500000000000000000000024 = {isa = PBXBuildFile; fileRef = 200000000000000000000024;};
+        500000000000000000000027 = {isa = PBXBuildFile; fileRef = 200000000000000000000027;};
+        500000000000000000000026 = {isa = PBXBuildFile; fileRef = 200000000000000000000026;};
+        500000000000000000000025 = {isa = PBXBuildFile; fileRef = 200000000000000000000025;};
+        500000000000000000000021 = {isa = PBXBuildFile; fileRef = 200000000000000000000021;};
+        500000000000000000000017 = {isa = PBXBuildFile; fileRef = 200000000000000000000017;};
+        200000000000000000000014 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Plot.swift; sourceTree = "<group>";};
+        500000000000000000000014 = {isa = PBXBuildFile; fileRef = 200000000000000000000014;};
+        100000000000000000000001 = {
+            isa = PBXProject;
+            attributes = {
+                BuildIndependentTargetsInParallel = YES;
+                LastSwiftUpdateCheck = 2600;
+                LastUpgradeCheck = 2600;
+                TargetAttributes = {
+                    100000000000000000000002 = { CreatedOnToolsVersion = 26.0; };
+                    100000000000000000000003 = { CreatedOnToolsVersion = 26.0; TestTargetID = 100000000000000000000002; };
+                };
+            };
+            buildConfigurationList = 300000000000000000000001;
+            compatibilityVersion = "Xcode 14.0";
+            developmentRegion = en;
+            hasScannedForEncodings = 0;
+            knownRegions = (en, Base);
+            mainGroup = 200000000000000000000001;
+            packageReferences = (600000000000000000000001);
+            productRefGroup = 200000000000000000000004;
+            projectDirPath = "";
+            projectRoot = "";
+            targets = (100000000000000000000002, 100000000000000000000003);
+        };
+        100000000000000000000002 = {
+            isa = PBXNativeTarget;
+            buildConfigurationList = 300000000000000000000002;
+            buildPhases = (400000000000000000000001, 400000000000000000000002, 400000000000000000000003);
+            buildRules = ();
+            dependencies = ();
+            name = Andiamo;
+            packageProductDependencies = (600000000000000000000002);
+            productName = Andiamo;
+            productReference = 200000000000000000000005;
+            productType = "com.apple.product-type.application";
+        };
+        100000000000000000000003 = {
+            isa = PBXNativeTarget;
+            buildConfigurationList = 300000000000000000000003;
+            buildPhases = (400000000000000000000004, 400000000000000000000005, 400000000000000000000006);
+            buildRules = ();
+            dependencies = (100000000000000000000004);
+            name = AndiamoUITests;
+            productName = AndiamoUITests;
+            productReference = 200000000000000000000006;
+            productType = "com.apple.product-type.bundle.ui-testing";
+        };
+        100000000000000000000004 = {isa = PBXTargetDependency; target = 100000000000000000000002; targetProxy = 100000000000000000000005;};
+        100000000000000000000005 = {isa = PBXContainerItemProxy; containerPortal = 100000000000000000000001; proxyType = 1; remoteGlobalIDString = 100000000000000000000002; remoteInfo = Andiamo;};
+        200000000000000000000001 = {isa = PBXGroup; children = (200000000000000000000002, 200000000000000000000003, 200000000000000000000004); sourceTree = "<group>";};
+        200000000000000000000002 = {isa = PBXGroup; children = (200000000000000000000007, 200000000000000000000008, 200000000000000000000009, 200000000000000000000010, 200000000000000000000012, 200000000000000000000013, 200000000000000000000014, 200000000000000000000015, 200000000000000000000016, 200000000000000000000018, 200000000000000000000019, 200000000000000000000020, 200000000000000000000021, 200000000000000000000022, 200000000000000000000023, 200000000000000000000024, 200000000000000000000028, 200000000000000000000029, 200000000000000000000026, 200000000000000000000027, 200000000000000000000025, 200000000000000000000017); path = App; sourceTree = "<group>";};
+        200000000000000000000003 = {isa = PBXGroup; children = (200000000000000000000011); path = UITests; sourceTree = "<group>";};
+        200000000000000000000004 = {isa = PBXGroup; children = (200000000000000000000005, 200000000000000000000006); name = Products; sourceTree = "<group>";};
+        200000000000000000000005 = {isa = PBXFileReference; explicitFileType = wrapper.application; path = Andiamo.app; sourceTree = BUILT_PRODUCTS_DIR;};
+        200000000000000000000006 = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; path = AndiamoUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR;};
+        200000000000000000000007 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Andiamo.swift; sourceTree = "<group>";};
+        200000000000000000000008 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Chart.swift; sourceTree = "<group>";};
+        200000000000000000000009 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Strip.swift; sourceTree = "<group>";};
+        200000000000000000000010 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Theme.swift; sourceTree = "<group>";};
+        200000000000000000000012 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Warnings.swift; sourceTree = "<group>";};
+        200000000000000000000011 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AndiamoUITests.swift; sourceTree = "<group>";};
+
+        300000000000000000000001 = {isa = XCConfigurationList; buildConfigurations = (300000000000000000000004, 300000000000000000000005); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release;};
+        300000000000000000000002 = {isa = XCConfigurationList; buildConfigurations = (300000000000000000000006, 300000000000000000000007); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release;};
+        300000000000000000000003 = {isa = XCConfigurationList; buildConfigurations = (300000000000000000000008, 300000000000000000000009); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release;};
+        300000000000000000000004 = {isa = XCBuildConfiguration; name = Debug; buildSettings = {
+            SDKROOT = iphoneos; IPHONEOS_DEPLOYMENT_TARGET = 26.0; TARGETED_DEVICE_FAMILY = 1; SWIFT_VERSION = 6.0;
+            CLANG_ENABLE_MODULES = YES; SWIFT_ACTIVE_COMPILATION_CONDITIONS = "DEBUG $(inherited)"; SWIFT_OPTIMIZATION_LEVEL = "-Onone"; ENABLE_TESTABILITY = YES;
+        };};
+        300000000000000000000005 = {isa = XCBuildConfiguration; name = Release; buildSettings = {
+            SDKROOT = iphoneos; IPHONEOS_DEPLOYMENT_TARGET = 26.0; TARGETED_DEVICE_FAMILY = 1; SWIFT_VERSION = 6.0;
+            CLANG_ENABLE_MODULES = YES; SWIFT_COMPILATION_MODE = wholemodule; VALIDATE_PRODUCT = YES;
+        };};
+        300000000000000000000006 = {isa = XCBuildConfiguration; name = Debug; buildSettings = {
+            PRODUCT_NAME = "$(TARGET_NAME)"; PRODUCT_BUNDLE_IDENTIFIER = org.andiamo.chart;
+            MARKETING_VERSION = 1.0; CURRENT_PROJECT_VERSION = 1; GENERATE_INFOPLIST_FILE = YES;
+            INFOPLIST_KEY_UILaunchScreen_Generation = YES; INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
+            INFOPLIST_KEY_NSLocationWhenInUseUsageDescription = "Locate your boat or save home and record your trip while Andiamo is open.";
+            INFOPLIST_KEY_UISupportedInterfaceOrientations = UIInterfaceOrientationPortrait;
+        };};
+        300000000000000000000007 = {isa = XCBuildConfiguration; name = Release; buildSettings = {
+            PRODUCT_NAME = "$(TARGET_NAME)"; PRODUCT_BUNDLE_IDENTIFIER = org.andiamo.chart;
+            MARKETING_VERSION = 1.0; CURRENT_PROJECT_VERSION = 1; GENERATE_INFOPLIST_FILE = YES;
+            INFOPLIST_KEY_UILaunchScreen_Generation = YES; INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
+            INFOPLIST_KEY_NSLocationWhenInUseUsageDescription = "Locate your boat or save home and record your trip while Andiamo is open.";
+            INFOPLIST_KEY_UISupportedInterfaceOrientations = UIInterfaceOrientationPortrait;
+        };};
+        300000000000000000000008 = {isa = XCBuildConfiguration; name = Debug; buildSettings = {
+            PRODUCT_NAME = "$(TARGET_NAME)"; PRODUCT_BUNDLE_IDENTIFIER = org.andiamo.chart.UITests; GENERATE_INFOPLIST_FILE = YES; TEST_TARGET_NAME = Andiamo;
+        };};
+        300000000000000000000009 = {isa = XCBuildConfiguration; name = Release; buildSettings = {
+            PRODUCT_NAME = "$(TARGET_NAME)"; PRODUCT_BUNDLE_IDENTIFIER = org.andiamo.chart.UITests; GENERATE_INFOPLIST_FILE = YES; TEST_TARGET_NAME = Andiamo;
+        };};
+        400000000000000000000001 = {isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (500000000000000000000001, 500000000000000000000015, 500000000000000000000016, 500000000000000000000018, 500000000000000000000019, 500000000000000000000020, 500000000000000000000021, 500000000000000000000022, 500000000000000000000023, 500000000000000000000024, 500000000000000000000028, 500000000000000000000029, 500000000000000000000026, 500000000000000000000027, 500000000000000000000025, 500000000000000000000017, 500000000000000000000014, 500000000000000000000002, 500000000000000000000003, 500000000000000000000004, 500000000000000000000007, 500000000000000000000008); runOnlyForDeploymentPostprocessing = 0;};
+        400000000000000000000002 = {isa = PBXFrameworksBuildPhase; buildActionMask = 2147483647; files = (500000000000000000000006); runOnlyForDeploymentPostprocessing = 0;};
+        400000000000000000000003 = {isa = PBXResourcesBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0;};
+        400000000000000000000004 = {isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (500000000000000000000005); runOnlyForDeploymentPostprocessing = 0;};
+        400000000000000000000005 = {isa = PBXFrameworksBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0;};
+        400000000000000000000006 = {isa = PBXResourcesBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0;};
+        500000000000000000000001 = {isa = PBXBuildFile; fileRef = 200000000000000000000007;};
+        500000000000000000000002 = {isa = PBXBuildFile; fileRef = 200000000000000000000008;};
+        500000000000000000000003 = {isa = PBXBuildFile; fileRef = 200000000000000000000009;};
+        500000000000000000000004 = {isa = PBXBuildFile; fileRef = 200000000000000000000010;};
+        500000000000000000000005 = {isa = PBXBuildFile; fileRef = 200000000000000000000011;};
+        200000000000000000000013 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Tides.swift; sourceTree = "<group>";};
+        500000000000000000000008 = {isa = PBXBuildFile; fileRef = 200000000000000000000013;};
+        500000000000000000000007 = {isa = PBXBuildFile; fileRef = 200000000000000000000012;};
+        500000000000000000000006 = {isa = PBXBuildFile; productRef = 600000000000000000000002;};
+        600000000000000000000001 = {isa = XCLocalSwiftPackageReference; relativePath = ".";};
+        600000000000000000000002 = {isa = XCSwiftPackageProductDependency; package = 600000000000000000000001; productName = Coast;};
+    };
+    rootObject = 100000000000000000000001;
+}
