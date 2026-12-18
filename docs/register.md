@@ -134,3 +134,8 @@ Only public sample coordinates belong in these development tools. Keep
 personal records and raw request URLs out of evidence. The enabled sources
 need no keys. Verify backup exclusion and protection on Apple storage
 separately from the portable SQLite tests.
+
+A change to the estimate stops the sample by default. Set BASIN_MAX_BYTES
+to an explicit decimal byte ceiling per independent base cut to accept
+revised estimates up to that value during the live sweep. Each increase
+is printed. This option has no effect on the app or either cold profile.

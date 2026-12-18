@@ -1,6 +1,6 @@
 # Apple verification
 
-Use the [standard macOS 26 image](https://github.com/actions/runner-images/blob/main/images/macos/macos-26-Readme.md) with [Xcode 26.6 and the iOS 26.5 SDK](https://developer.apple.com/xcode/system-requirements/). Keep the deployment target at 26.0 in both targets and the package. Install the 26.5 simulator runtime with iPhone 17e, iPhone 17 and iPhone 17 Pro Max. From a clean checkout on macOS, use a fresh temporary directory and the shared scheme.
+Use the [standard macOS 26 Intel image](https://github.com/actions/runner-images/blob/main/images/macos/macos-26-Readme.md) with [Xcode 26.6 and the iOS 26.5 SDK](https://developer.apple.com/xcode/system-requirements/). Keep the deployment target at 26.0 in both targets and the package. Install the 26.5 simulator runtime with iPhone 17e, iPhone 17 and iPhone 17 Pro Max. From a clean checkout on macOS, use a fresh temporary directory and the shared scheme.
 
 ```sh
 set -eu

@@ -16,7 +16,7 @@ private struct Cut {
       start: Point(14.57, 35.94), stop: Point(14.61, 35.87), outside: Point(14.73, 35.86)),
     Cut(
       label: "Kos to Bodrum", bounds: Bounds(Point(27.23, 36.84), Point(27.52, 37.06)),
-      start: Point(27.32, 36.91), stop: Point(27.43, 37.0), outside: Point(27.61, 36.97)),
+      start: Point(27.30, 36.92), stop: Point(27.34, 36.98), outside: Point(27.61, 36.97)),
     Cut(
       label: "Dardanelles", bounds: Bounds(Point(26.02, 39.91), Point(26.27, 40.1)),
       start: Point(26.09, 39.98), stop: Point(26.17, 40.015), outside: Point(26.33, 40.1)),
@@ -73,6 +73,7 @@ extension Runner {
   static func basin(_ root: URL) async throws {
     let reader = SweepReader()
     var failed = false
+    let consent = Int(ProcessInfo.processInfo.environment["BASIN_MAX_BYTES"] ?? "") ?? 0
     for cut in Cut.samples {
       print(Date(), "LIVE base sample", cut.label, cut.bounds)
       do {
@@ -80,6 +81,14 @@ extension Runner {
         try await queue.open()
         try await queue.enqueue(cut.bounds, window: RequestWindow(Date()))
         try await queue.wait()
+        var approved = 0
+        while let job = await queue.jobs.first, job.state == .approval {
+          print("Estimate exceeded", job.limit, "revised", job.revised)
+          guard job.revised > approved, job.revised <= consent else { throw CoastError.invalid }
+          approved = job.revised
+          try await queue.resume(job.id, approve: true)
+          try await queue.wait()
+        }
         try await verify(cut, queue)
       } catch {
         failed = true
