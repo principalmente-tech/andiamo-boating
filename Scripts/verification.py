@@ -59,6 +59,42 @@ def output(*args):
     return subprocess.check_output(args, text=True).strip()
 
 
+def boot(model):
+    devices = json.loads(output("xcrun", "simctl", "list", "devices", "available", "-j"))
+    phone, = [d for d in devices["devices"]["com.apple.CoreSimulator.SimRuntime.iOS-26-5"]
+              if d["name"] == model]
+    output("xcrun", "simctl", "bootstatus", phone["udid"], "-b")
+    return phone["udid"]
+
+
+def diagnostic_scenes(device, build, folder, name):
+    """Keep simulator-only captures separate from XCTest evidence after bootstrap failure."""
+    sim = ["xcrun", "simctl"]
+    bundle = "org.andiamo.chart"
+    output(*sim, "install", device, build / "Build/Products/Debug-iphonesimulator/Andiamo.app")
+    for title, mode, size, level, extra in [
+        ("opening", "Day", "standard", "Collapsed", []),
+        ("harbor", "Day", "standard", "Collapsed", []),
+        ("bay", "Day", "standard", "Inspector", ["--bays"]),
+        ("return", "Day", "largest", "Inspector", ["--departures", "0"]),
+        ("helm", "Day", "largest", "Collapsed", ["--guided", "held"]),
+        ("stay", "Day", "standard", "Inspector", ["--guided", "stay"]),
+        ("detour", "Day", "standard", "Full list", ["--guided", "detour"]),
+        ("alarm", "Night", "largest", "Full list", ["--guided", "alarm-return"]),
+    ]:
+        args = [] if title == "opening" else ["--busy", mode, size, level, *extra]
+        output(*sim, "launch", "--terminate-running-process", device, bundle, *args)
+        time.sleep(6)
+        frame = build / "diagnostic.png"
+        output(*sim, "io", device, "screenshot", str(frame))
+        image = build / "diagnostic.jpg"
+        output("sips", "-s", "format", "jpeg", "-s", "formatOptions", "80",
+               str(frame), "--out", str(image))
+        if image.stat().st_size + sum(p.stat().st_size for p in folder.glob("*.jpg")) <= 89 * 1024**2:
+            image.rename(folder / f"diagnostic-{name}-{title}.jpg")
+        subprocess.run([*sim, "terminate", device, bundle], check=False)
+
+
 def profiles(build, folder):
     devices = json.loads(output("xcrun", "simctl", "list", "devices", "available", "-j"))
     phone, = [d for d in devices["devices"]["com.apple.CoreSimulator.SimRuntime.iOS-26-5"]
@@ -134,7 +170,7 @@ def run():
             result = subprocess.run(args, stdout=stream, stderr=subprocess.STDOUT)
         if result.returncode and name in SUITES:
             crashes = Path.home() / "Library/Logs/DiagnosticReports"
-            for crash in sorted(crashes.glob("*.ips"), key=lambda f: f.stat().st_mtime, reverse=True):
+            for crash in sorted(crashes.glob("*Andiamo*.ips"), key=lambda f: f.stat().st_mtime, reverse=True):
                 if crash.stat().st_mtime < log.stat().st_mtime - 90:
                     break
                 try:
@@ -182,6 +218,7 @@ def run():
         destination = f"platform=iOS Simulator,name={device},OS=26.5"
         report[name] = destination
         save()
+        device_id = boot(device)
         result = temp / (name + ".xcresult")
         args = project + ["-destination", destination, "-derivedDataPath", temp / "build"]
         if not execute(name, ["xcodebuild", "clean", "build", "test", *args,
@@ -211,7 +248,7 @@ def run():
                 output("sips", "-s", "format", "jpeg", "-s", "formatOptions", "75",
                        str(source), "--out", image)
                 used += image.stat().st_size
-                if used > 89 * 1024**2:
+                if used + sum(p.stat().st_size for p in folder.glob("diagnostic-*.jpg")) > 89 * 1024**2:
                     raise ValueError("Incomplete capture at size cap")
                 report["images"] += 1
                 title = re.sub(r"[^\w .·()-]", "_", title)
@@ -221,9 +258,13 @@ def run():
         else:
             report["suites"].append(name)
         save()
+        if before == report["images"] and counts["failedTests"]:
+            diagnostic_scenes(device_id, temp / "build", folder, name)
+            failed = True
         if name == "current" and counts["totalTestCount"]:
             report["profiles"] = profiles(temp / "build", folder)
             save()
+        output("xcrun", "simctl", "shutdown", device_id)
         shutil.rmtree(export)
         shutil.rmtree(result)
     if failed or len(report["suites"]) != 5 or not report.get("profiles") or not verify_files(folder, report):

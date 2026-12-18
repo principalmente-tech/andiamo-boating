@@ -461,7 +461,7 @@ private func fixture() throws -> (Personal, SavedArea, FollowRoute) {
   }
 }
 
-@Test func detourDifferentBayAndInterveningTurn() throws {
+@MainActor @Test func detourDifferentBayAndInterveningTurn() throws {
   let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
   defer { try? FileManager.default.removeItem(at: dir) }
   let journal = TripJournal(directory: dir)
@@ -507,7 +507,7 @@ private func fixture() throws -> (Personal, SavedArea, FollowRoute) {
   #expect(send(.acceptFollow(pending.id, [], false), 4).active?.sections.count == 2)
 }
 
-@Test func detourTurnInvalidatesJoin() throws {
+@MainActor @Test func detourTurnInvalidatesJoin() throws {
   let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
   defer { try? FileManager.default.removeItem(at: dir) }
   let c = FreeTripCoordinator(storage: TripJournal(directory: dir))
@@ -536,7 +536,7 @@ private func fixture() throws -> (Personal, SavedArea, FollowRoute) {
   #expect(c.send(.detour(anchor, check.route), at: last.now).offer == nil)
 }
 
-@Test func detourRelaunchQuiet() throws {
+@MainActor @Test func detourRelaunchQuiet() throws {
   let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
   defer { try? FileManager.default.removeItem(at: dir) }
   let journal = TripJournal(directory: dir)
@@ -566,7 +566,7 @@ private func fixture() throws -> (Personal, SavedArea, FollowRoute) {
   }
 }
 
-@Test func arrivalConversionAndFailure() throws {
+@MainActor @Test func arrivalConversionAndFailure() throws {
   let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
   defer { try? FileManager.default.removeItem(at: dir) }
   let (book, area, route) = try fixture()
@@ -605,7 +605,7 @@ private func fixture() throws -> (Personal, SavedArea, FollowRoute) {
   #expect(timeOnly.active?.openStop?.arrival == true && timeOnly.status == .frozen)
 }
 
-@Test func arrivalAlarms() {
+@MainActor @Test func arrivalAlarms() {
   var watch = AlarmWatch()
   let ahead = TripAlarm(
     id: "ahead", category: .navigation, title: "Closure", material: "a", leg: 1, blocking: true)
@@ -619,7 +619,7 @@ private func fixture() throws -> (Personal, SavedArea, FollowRoute) {
   #expect(live.cue == "At boat · Reef")
 }
 
-@Test func arrivalOfflineReplay() throws {
+@MainActor @Test func arrivalOfflineReplay() throws {
   let env = ProcessInfo.processInfo.environment
   let dir =
     env["ARRIVAL_REPLAY"].map { URL(fileURLWithPath: $0) }
@@ -717,7 +717,7 @@ private func fixture() throws -> (Personal, SavedArea, FollowRoute) {
   }
 }
 
-@Test func planHomeOfflineReplay() throws {
+@MainActor @Test func planHomeOfflineReplay() throws {
   let env = ProcessInfo.processInfo.environment
   let dir =
     env["HOME_REPLAY"].map { URL(fileURLWithPath: $0) }

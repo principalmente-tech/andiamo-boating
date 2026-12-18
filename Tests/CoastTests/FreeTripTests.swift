@@ -501,7 +501,7 @@ private func sample(_ seconds: Double, _ offset: Double = 0) -> TripFix {
 #endif
 
 #if DEBUG
-  @Test func stayChangedChecksAndLateSearch() throws {
+  @MainActor @Test func stayChangedChecksAndLateSearch() throws {
     let c = FreeTripCoordinator(storage: MemoryTrips())
     let exercise = try StayExercise("stay")
     let view = try exercise.play(c)
@@ -535,7 +535,7 @@ private func sample(_ seconds: Double, _ offset: Double = 0) -> TripFix {
 #endif
 
 #if DEBUG
-  @Test func stayRejoinAfterUnguided() throws {
+  @MainActor @Test func stayRejoinAfterUnguided() throws {
     let c = FreeTripCoordinator(storage: MemoryTrips())
     let exercise = try StayExercise("stay")
     let initial = try exercise.play(c)

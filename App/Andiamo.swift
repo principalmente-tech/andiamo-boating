@@ -2309,7 +2309,12 @@ extension ChartModel {
         let journal = TripJournal(directory: directory)
         let board = await queue.warnings()
         if cold {
-          guard try await queue.view().selected != nil else { throw CoastError.invalid }
+          let camera = try await queue.view()
+          let restored = await queue.chart(camera)
+          guard let selected = restored.selected, selected.id == camera.selectedID else {
+            throw CoastError.invalid
+          }
+          report["restoredSelection"] = 1
           let trip = try outing.home(await queue.personal, area, board, journal)
           report["sections"] = trip.sections.count
           report["stops"] = trip.stops.count
@@ -2317,11 +2322,16 @@ extension ChartModel {
           guard TransportAudit.shared.counts.responses == 0 else { throw CoastError.invalid }
         } else {
           var chart = area.chart
-          guard let feature = chart.features.first(where: { $0.kind == "coastline" }) else {
+          guard
+            let feature = chart.features.first(where: {
+              $0.kind == "coastline" && $0.id.hasPrefix("osm/") && bounds.contains($0.position)
+            })
+          else {
             throw CoastError.unsupported
           }
           chart.selectedID = feature.id
           chart.center = feature.position
+          chart.span = 0.015
           try await queue.saveView(chart)
           let book = try outing.plan(area, board: board)
           try await queue.savePersonal(book)

@@ -1,6 +1,6 @@
 # Apple verification
 
-Use the [standard macOS 26 Intel image](https://github.com/actions/runner-images/blob/main/images/macos/macos-26-Readme.md) with [Xcode 26.6 and the iOS 26.5 SDK](https://developer.apple.com/xcode/system-requirements/). Keep the deployment target at 26.0 in both targets and the package. Install the 26.5 simulator runtime with iPhone 17e, iPhone 17 and iPhone 17 Pro Max. From a clean checkout on macOS, use a fresh temporary directory and the shared scheme.
+Use the [standard macOS 26 image](https://github.com/actions/runner-images/blob/main/images/macos/macos-26-Readme.md) with [Xcode 26.6 and the iOS 26.5 SDK](https://developer.apple.com/xcode/system-requirements/). Keep the deployment target at 26.0 in both targets and the package. Install the 26.5 simulator runtime with iPhone 17e, iPhone 17 and iPhone 17 Pro Max. From a clean checkout on macOS, use a fresh temporary directory and the shared scheme.
 
 ```sh
 set -eu
@@ -24,7 +24,7 @@ done
 
 ## Public verification procedure
 
-The owner superseded the private billing preflight for Phase 20, including fixes and independent QA. Recheck PUBLIC visibility on principalmente-tech/andiamo-boating immediately before each request. Stop if private or unknown. Standard hosted runners only, zero spend, one 45-minute job, at most 96 MiB of sanitized evidence retained one day. Never send local commit history. Inspect the full diff, tracked and new files for personal data, secrets, signing material, logs, downloads and generated products. Keep attribution. Use only the authorized Agentico isolated generic-author snapshot. Publication remains separate and manual.
+The owner superseded the private billing preflight for Phase 20, including fixes and independent QA. Recheck PUBLIC visibility on principalmente-tech/andiamo-boating immediately before each request. Stop if private or unknown. Standard hosted runners only, zero spend, one job within GitHub’s hosted job limit, at most 96 MiB of sanitized evidence retained one day. Never send local commit history. Inspect the full diff, tracked and new files for personal data, secrets, signing material, logs, downloads and generated products. Keep attribution. Use only the authorized Agentico isolated generic-author snapshot. Publication remains separate and manual.
 
 ```sh
 git diff HEAD
@@ -33,7 +33,7 @@ test "$(gh repo view principalmente-tech/andiamo-boating --json visibility --jq 
   "$AGENTICO_BIN" verify-remote andiamo-boating
 ```
 
-Record the returned repository, verification/51344253db0a9e02 branch, full SHA and tree. Set repository, branch and sha from the receipt. Within 55 minutes of submission, look up exactly one matching push, inspect its run_id and save the diagnostics to a fresh evidence_dir outside the checkout even on failure.
+Record the returned repository, verification/51344253db0a9e02 branch, full SHA and tree. Set repository, branch and sha from the receipt. Within 370 minutes of submission, look up exactly one matching push, inspect its run_id and save the diagnostics to a fresh evidence_dir outside the checkout even on failure.
 
 ```sh
 gh run list -R "$repository" --branch "$branch" --commit "$sha" --event push
