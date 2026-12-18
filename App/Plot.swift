@@ -238,13 +238,13 @@ struct PlotSheet: View {
       Text("Shared endpoint · Outward and Return").font(.headline)
       ForEach(Course.allCases, id: \.self) { course in
         let path = trip.path(course)
-        Text(
-          course.rawValue + " · " + (path.first?.minutes ?? "—") + " → "
-            + (path.last?.minutes ?? "—"))
+        let start = path.first?.minutes ?? "—"
+        let end = path.last?.minutes ?? "—"
+        Text(verbatim: "\(course.rawValue) · \(start) → \(end)")
       }
-      Text(
-        "Change \(side.rawValue) to " + (next.first?.minutes ?? "—") + " → "
-          + (next.last?.minutes ?? "—"))
+      let start = next.first?.minutes ?? "—"
+      let end = next.last?.minutes ?? "—"
+      Text(verbatim: "Change \(side.rawValue) to \(start) → \(end)")
       Button("Update both drafts") { model.revise(next, shared: .both) }
       Button("Keep other as disconnected draft") { model.revise(next, shared: .disconnect) }
       Button("Cancel") { model.proposed = nil }

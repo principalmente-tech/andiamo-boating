@@ -226,10 +226,9 @@ struct StayStrip: View {
     Text("Review · Home " + (path.last?.minutes ?? "")).font(.headline)
     Text("First target · " + path[1].minutes)
     if let prior = stay.original?.savedSchedule {
-      Text(
-        "Prior return · "
-          + (prior.homeNM.map { String(format: "%.2f NM", $0) } ?? "Distance unknown") + " · "
-          + stay.timing.label(prior.home) + " · " + prior.marginLabel)
+      let distance = prior.homeNM.map { String(format: "%.2f NM", $0) } ?? "Distance unknown"
+      let time = stay.timing.label(prior.home)
+      Text(verbatim: "Prior return · \(distance) · \(time) · \(prior.marginLabel)")
     }
     Text(String(format: "%.2f NM", check.active.distanceNM) + " · " + check.summary)
     if let deadline = stay.timing.deadline, let eta = check.arrival {

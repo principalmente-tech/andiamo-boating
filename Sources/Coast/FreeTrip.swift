@@ -39,7 +39,7 @@ public struct GuidedTurn: Sendable, Codable {
   public let confirmed, passed: Bool
 }
 
-enum TripEvent: Codable {
+indirect enum TripEvent: Codable {
   case alarms([AlarmEvent], [String: AlarmEpisode], Bool)
   case deviationNM(Double)
   case deviation(Bool)

@@ -26,4 +26,5 @@
 @Test func helmStackFootprint() {
   #expect(MemoryLayout<TripView>.stride < 2048)
   #expect(MemoryLayout<TripInput>.stride < 256)
+  #expect(MemoryLayout<TripEvent>.stride < 256)
 }

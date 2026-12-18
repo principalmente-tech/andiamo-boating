@@ -404,6 +404,27 @@ struct CrossingStrip: View {
     if let center = projection.following(sample.point) { model.pan(center) }
   }
 
+  private func instrumentLabel(_ leg: SeaLeg, _ mark: SeaSample?, _ home: Bool, _ heading: String)
+    -> some View
+  {
+    VStack(alignment: .leading, spacing: 3) {
+      Text(verbatim: heading).font(
+        .system(.subheadline, design: .rounded, weight: .semibold))
+      if let mark {
+        let direction = projection.direction(to: mark.point)
+        if panel.pair?.shared != true || direction != nil {
+          let distance = String(format: "%.2f NM", mark.nm)
+          let suffix = direction.map { " · " + $0 + " off screen" } ?? ""
+          Text(verbatim: distance + suffix)
+        }
+      }
+      if let mark, !mark.readings.isEmpty {
+        Text(mark.age(at: model.board.now)).font(.footnote)
+      }
+      rail(leg, mark, home)
+    }.frame(maxWidth: .infinity, minHeight: 56, alignment: .leading).contentShape(Rectangle())
+  }
+
   @ViewBuilder private func instrument(_ leg: SeaLeg, home: Bool) -> some View {
     let mark = home ? panel.pair?.back : panel.pair?.out
     let title = home ? (panel.atLimit ? "At limit" : "Home") : "Outward"
@@ -415,22 +436,7 @@ struct CrossingStrip: View {
       Button {
         expanded = expanded == home ? nil : home
       } label: {
-        VStack(alignment: .leading, spacing: 3) {
-          Text(title + " · " + label).font(
-            .system(.subheadline, design: .rounded, weight: .semibold))
-          if let mark {
-            let direction = projection.direction(to: mark.point)
-            if panel.pair?.shared != true || direction != nil {
-              Text(
-                String(format: "%.2f NM", mark.nm)
-                  + (direction.map { " · " + $0 + " off screen" } ?? ""))
-            }
-          }
-          if let mark, !mark.readings.isEmpty {
-            Text(mark.age(at: model.board.now)).font(.footnote)
-          }
-          rail(leg, mark, home)
-        }.frame(maxWidth: .infinity, minHeight: 56, alignment: .leading).contentShape(Rectangle())
+        instrumentLabel(leg, mark, home, title + " · " + label)
       }.buttonStyle(.plain)
         .accessibilityIdentifier(home ? "crossing-home" : "crossing-out")
         .accessibilityLabel(title + " · " + label)
