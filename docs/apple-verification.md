@@ -16,7 +16,7 @@ cp Package.resolved "$locks/"
 for device in 'iPhone 17' 'iPhone 17e' 'iPhone 17 Pro Max'
 do
   xcodebuild clean build test -project Andiamo.xcodeproj -scheme Andiamo \
-    -onlyUsePackageVersionsFromResolvedFile -parallel-testing-enabled NO \
+    -onlyUsePackageVersionsFromResolvedFile ONLY_ACTIVE_ARCH=YES SWIFT_ENABLE_EXPLICIT_MODULES=NO -parallel-testing-enabled NO \
     -destination "platform=iOS Simulator,name=$device,OS=26.5" \
     -resultBundlePath "$results/$device.xcresult" CODE_SIGNING_ALLOWED=NO
 done

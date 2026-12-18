@@ -132,10 +132,23 @@ def run():
         log = temp / (name + ".log")
         with log.open("w") as stream:
             result = subprocess.run(args, stdout=stream, stderr=subprocess.STDOUT)
+        if result.returncode and name in SUITES:
+            crashes = Path.home() / "Library/Logs/DiagnosticReports"
+            for crash in sorted(crashes.glob("*.ips"), key=lambda f: f.stat().st_mtime, reverse=True):
+                if crash.stat().st_mtime < log.stat().st_mtime - 90:
+                    break
+                try:
+                    payload = json.loads(crash.read_text().split("\n", 1)[1])
+                    stack = payload["threads"][payload["faultingThread"]]["frames"]
+                    symbols = [frame.get("symbol", "?")[:250] for frame in stack[:45]]
+                    (folder / (name + "-stack.txt")).write_text("\n".join(symbols))
+                    break
+                except (KeyError, IndexError, ValueError):
+                    continue
         lines = log.read_text(errors="replace").splitlines()
         selected = [s for s in lines if re.search(
-            r"error:|warning:|failed|passed after|Executed |skipped|Test Case |TEST ", s, re.I)]
-        diagnostic = "\n".join(selected[:3000] + lines[-12:])
+            r"error:|warning:|failed|passed after|Executed |skipped|Test Case |TEST |SwiftDriver |Fatal error|recorded an issue|signal |^\s*\d+\s+0x", s, re.I)]
+        diagnostic = "\n".join(selected[:3000] + lines[-40:])
         diagnostic = re.sub(r"https?://\S+|\S+@\S+|/Users/[^/]+|[-+]?\d{1,3}\.\d{4,}", "[removed]", diagnostic)
         diagnostic = diagnostic.encode()[:500000].decode(errors="ignore")
         (folder / (name + ".txt")).write_text(diagnostic)
@@ -156,13 +169,14 @@ def run():
     report["separateChecks"] = []
     failed = False
     for suite in SUITES:
-        if execute(suite, ["swift", "test", "--force-resolved-versions", "--filter", suite]):
+        if execute(suite, ["swift", "test", "--force-resolved-versions", "--no-parallel", "--filter", suite]):
             report["suites"].append(suite)
         else:
             failed = True
         save()
     project = ["-project", "Andiamo.xcodeproj", "-scheme", "Andiamo",
-               "-onlyUsePackageVersionsFromResolvedFile", "CODE_SIGNING_ALLOWED=NO"]
+               "-onlyUsePackageVersionsFromResolvedFile", "CODE_SIGNING_ALLOWED=NO",
+               "ONLY_ACTIVE_ARCH=YES", "SWIFT_ENABLE_EXPLICIT_MODULES=NO"]
     used = 0
     for name, device in PHONES.items():
         destination = f"platform=iOS Simulator,name={device},OS=26.5"
@@ -180,6 +194,9 @@ def run():
         counts = {k: summary[k] for k in ("totalTestCount", "passedTests", "failedTests", "skippedTests")}
         report[name + "Tests"] = counts
         save()
+        if not counts["totalTestCount"]:
+            failed = True
+            break
         export = temp / (name + "-attachments")
         output("xcrun", "xcresulttool", "export", "attachments", "--path", result,
                "--output-path", export)
