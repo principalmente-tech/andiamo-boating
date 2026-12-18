@@ -12,7 +12,7 @@ public enum TripAccess: Sendable {
   }
 }
 
-public enum TripInput: Sendable {
+public indirect enum TripInput: Sendable {
   case detour(DetourAnchor, FollowRoute)
   case deviationNM(Double)
   case defaultDeviationNM(Double)
@@ -84,6 +84,22 @@ public enum TripConfirmation: Equatable, Sendable {
   case delete(UUID)
 }
 
+// Debug replay nests many snapshots on small Apple worker stacks. Indirection keeps
+// the value semantics of each snapshot, including writes through optional chaining.
+@propertyWrapper
+public enum TripValue<Value: Sendable>: Sendable {
+  case empty
+  indirect case stored(Value)
+  public init() { self = .empty }
+  public var wrappedValue: Value? {
+    get {
+      if case .stored(let value) = self { return value }
+      return nil
+    }
+    set { self = newValue.map(Self.stored) ?? .empty }
+  }
+}
+
 public struct TripView: Sendable {
   public fileprivate(set) var muted = Set<AlarmClass>()
   public fileprivate(set) var alarms = [TripAlarm]()
@@ -99,11 +115,11 @@ public struct TripView: Sendable {
   public fileprivate(set) var deviationAlarm = false
   public fileprivate(set) var deviationMuted = false
   public fileprivate(set) var defaultDeviationNM = 0.05
-  public fileprivate(set) var offer: FollowOffer?
-  public fileprivate(set) var underway: Underway?
-  public fileprivate(set) var stay: Stay?
-  public fileprivate(set) var homeReview: HomeReview?
-  public fileprivate(set) var helm: HelmReadings?
+  @TripValue public fileprivate(set) var offer: FollowOffer?
+  @TripValue public fileprivate(set) var underway: Underway?
+  @TripValue public fileprivate(set) var stay: Stay?
+  @TripValue public fileprivate(set) var homeReview: HomeReview?
+  @TripValue public fileprivate(set) var helm: HelmReadings?
   public fileprivate(set) var guidanceHold, upcoming: String?
   public fileprivate(set) var recoveryCount = 0
   public fileprivate(set) var turnQuestion = false
@@ -111,7 +127,7 @@ public struct TripView: Sendable {
   public fileprivate(set) var liveIssues = [LegIssue]()
   var incident = MOBState()
   var attempt: UUID?
-  public fileprivate(set) var active: FreeTrip?
+  @TripValue public fileprivate(set) var active: FreeTrip?
   public fileprivate(set) var history = [FreeTrip]()
   public fileprivate(set) var now = Date()
   public fileprivate(set) var status = TripStatus.idle
@@ -122,7 +138,7 @@ public struct TripView: Sendable {
   public fileprivate(set) var ticket = 0
   public fileprivate(set) var listening = false
   public fileprivate(set) var prompt = false
-  public fileprivate(set) var waitingRoute: FollowRoute?
+  @TripValue public fileprivate(set) var waitingRoute: FollowRoute?
   public fileprivate(set) var checkArea = false
   public fileprivate(set) var neverStarted = false
   public fileprivate(set) var interrupted = false

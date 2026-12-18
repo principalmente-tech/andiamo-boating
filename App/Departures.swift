@@ -561,15 +561,7 @@ private struct DepartureEditor: View {
     VStack(alignment: .leading, spacing: 8) {
       let clock = panel.clock
       let input = panel.timing
-      if let old = panel.previous, old.homeZone != clock.zone {
-        Text("Previous home · " + old.summary)
-        Text(
-          "Departure " + (old.departure?.chartTime ?? "—") + " → "
-            + (input.departure?.chartTime ?? "Choose clock"))
-        Text(
-          "Deadline " + (old.deadline?.chartTime ?? "—") + " → "
-            + (input.deadline?.chartTime ?? "—"))
-      }
+      clockChanges
       if clock.zone == nil {
         Text("Choose a home clock before dating this trip.")
         if let zone = panel.previous?.homeZone {
@@ -623,6 +615,19 @@ private struct DepartureEditor: View {
         Button("Set home deadline · 20:00 on trip day") { panel.clock.deadline = clock.day + 72000 }
       }
     }.environment(\.timeZone, .gmt).environment(\.locale, Locale(identifier: "en_GB"))
+  }
+
+  @ViewBuilder private var clockChanges: some View {
+    if let old = panel.previous, old.homeZone != panel.clock.zone {
+      let updated = panel.timing
+      let oldDeparture = old.departure?.chartTime ?? "—"
+      let newDeparture = updated.departure?.chartTime ?? "Choose clock"
+      let oldDeadline = old.deadline?.chartTime ?? "—"
+      let newDeadline = updated.deadline?.chartTime ?? "—"
+      Text("Previous home · " + old.summary)
+      Text(verbatim: "Departure \(oldDeparture) → \(newDeparture)")
+      Text(verbatim: "Deadline \(oldDeadline) → \(newDeadline)")
+    }
   }
 
   private func zonePicker(_ stop: Bool) -> some View {
