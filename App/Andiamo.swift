@@ -17,7 +17,17 @@ private final class Connection: Sendable {
 struct Andiamo: App {
   var body: some Scene {
     WindowGroup {
-      Helm()
+      #if DEBUG && targetEnvironment(simulator)
+        if let scenario = ProcessInfo.processInfo.environment["ANDIAMO_PROFILE"],
+          ["Liguria", "Cyrenaica"].contains(scenario)
+        {
+          ProgressView().task { await SimulatorProfile.run(scenario) }
+        } else {
+          Helm()
+        }
+      #else
+        Helm()
+      #endif
     }
   }
 }
@@ -2233,3 +2243,104 @@ extension ChartModel {
     }
   }
 }
+
+#if DEBUG && targetEnvironment(simulator)
+  // Runs in a dedicated simulator container. Return only totals for these public rectangles.
+  private enum SimulatorProfile {
+    static func bytes(_ root: URL) -> Int {
+      guard
+        let files = FileManager.default.enumerator(
+          at: root, includingPropertiesForKeys: [.fileSizeKey])
+      else { return 0 }
+      var total = 0
+      for case let file as URL in files {
+        total += (try? file.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0
+      }
+      return total
+    }
+
+    static func run(_ name: String) async {
+      let root = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
+      let directory = root.appendingPathComponent(name)
+      let cold = ProcessInfo.processInfo.environment["ANDIAMO_DENY_NETWORK"] == "1"
+      let queue = Downloads(
+        directory: directory, warningsEnabled: true, tidesEnabled: true,
+        seabedEnabled: true, forecastsEnabled: true)
+      let dense = name == "Liguria"
+      let point = dense ? Point(8.95, 44.3) : Point(22, 32.85)
+      let dy = 1.0 / 3
+      let dx = dy / cos(point.lat * .pi / 180)
+      let bounds = Bounds(
+        Point(point.lon - dx, point.lat - dy), Point(point.lon + dx, point.lat + dy))
+      let start = Date()
+      let sampler = Task.detached(priority: .utility) {
+        var peak = 0
+        repeat {
+          peak = max(peak, bytes(directory))
+          try? await Task.sleep(for: .milliseconds(100))
+        } while !Task.isCancelled
+        return peak
+      }
+      var report = ["complete": 0, "bundleBytes": bytes(Bundle.main.bundleURL)]
+      do {
+        if cold {
+          guard await TransportAudit.probe() else { throw CoastError.invalid }
+        }
+        try await queue.open()
+        if !cold {
+          guard await queue.areas.isEmpty else { throw CoastError.invalid }
+          try await queue.enqueue(bounds, window: RequestWindow(start))
+          try await queue.wait()
+          report["elapsedMS"] = Int(Date().timeIntervalSince(start) * 1000)
+          report["overruns"] = await queue.jobs.filter { $0.state == .approval }.count
+        }
+        guard let area = await queue.areas.first, area.chart.area == bounds else {
+          throw CoastError.unsupported
+        }
+        report["holes"] = area.chart.holes.count
+        report["forecastSeries"] = area.forecasts.count
+        report["forecastNotes"] = area.forecastNotes.count
+        report["features"] = area.chart.features.count
+        report["warningChecks"] = await queue.warnings().summary([area.id]).checks.count
+        report["tideRequests"] = await queue.tides()[area.id]?.requests ?? 0
+        report["gridRequests"] = await queue.seabed()[area.id]?.requests ?? 0
+        let center = dense ? Point(8.98, 44.25) : Point(22, 33.04)
+        let outing = PublicOuting(center: center, scale: 0.07, boat: dense)
+        let journal = TripJournal(directory: directory)
+        let board = await queue.warnings()
+        if cold {
+          guard try await queue.view().selected != nil else { throw CoastError.invalid }
+          let trip = try outing.home(await queue.personal, area, board, journal)
+          report["sections"] = trip.sections.count
+          report["stops"] = trip.stops.count
+          report["gaps"] = trip.gaps.count
+          guard TransportAudit.shared.counts.responses == 0 else { throw CoastError.invalid }
+        } else {
+          var chart = area.chart
+          guard let feature = chart.features.first(where: { $0.kind == "coastline" }) else {
+            throw CoastError.unsupported
+          }
+          chart.selectedID = feature.id
+          chart.center = feature.position
+          try await queue.saveView(chart)
+          let book = try outing.plan(area, board: board)
+          try await queue.savePersonal(book)
+          _ = try outing.outbound(book, area, board, journal, free: !dense)
+        }
+        report["complete"] = 1
+      } catch {
+        report["failed"] = 1
+      }
+      sampler.cancel()
+      report["sampledPeakBytes"] = await sampler.value
+      let counts = TransportAudit.shared.counts
+      report["requests"] = counts.ranges + counts.feeds
+      report["responses"] = counts.responses
+      report["responseBytes"] = counts.bytes
+      var usage = rusage()
+      if getrusage(RUSAGE_SELF, &usage) == 0 { report["peakRSS"] = Int(usage.ru_maxrss) }
+      let file = root.appendingPathComponent(name + (cold ? "-cold" : "") + ".json")
+      try? JSONEncoder().encode(report).write(to: file, options: .atomic)
+    }
+  }
+#endif

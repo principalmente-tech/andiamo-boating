@@ -1,13 +1,23 @@
 import unittest
+from pathlib import Path
+from tempfile import TemporaryDirectory
 
-from verification import accept, identity
+from verification import accept, identity, verify_files
 
 
 class Verification(unittest.TestCase):
+    def test_incomplete_artifacts(self):
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            self.assertFalse(verify_files(root, {"images": 3}))
+            for label in ("compact", "current", "large"):
+                (root / (label + "-1.jpg")).write_bytes(b"")
+            self.assertFalse(verify_files(root, {"images": 3}))
+
     def test_exact_snapshot(self):
         expected = identity("a"*40, "b"*40, "123", "1")
         evidence = dict(expected, conclusion="success", suites=["CoastTests", "IntegrationTests",
-                        "compact", "current", "large"], images=12)
+                        "compact", "current", "large"], profiles=True, images=12)
         self.assertTrue(accept(expected, evidence))
         for key, bad in dict(sha="c"*40, tree="a"*40, workflow="other", conclusion="cancelled",
                              images=0, suites=["current"], attempt="2").items():

@@ -1,6 +1,6 @@
 # Phase 20 · one-handed chart review
 
-Open Andiamo.xcodeproj in Xcode 26 with the iOS 26 SDK. The shared Andiamo scheme builds the app and AndiamoUITests. Resolve the local Coast package from the checkout root. Run the test action on a portrait iPhone simulator with no personal signing identity.
+Follow [Apple verification](apple-verification.md) for the pinned Xcode 26.6 setup and clean builds. The shared Andiamo scheme builds the app and AndiamoUITests. Resolve the local Coast package from the checkout root. Run the test action on a portrait iPhone simulator with no personal signing identity.
 
     xcodebuild test -project Andiamo.xcodeproj -scheme Andiamo -destination 'platform=iOS Simulator,name=iPhone 17'
 

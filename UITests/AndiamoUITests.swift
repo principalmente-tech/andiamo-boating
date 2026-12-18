@@ -755,3 +755,41 @@ extension AndiamoUITests {
     }
   }
 }
+
+extension AndiamoUITests {
+  @MainActor
+  func testStayAndAlarmDecisions() throws {
+    for (scene, mode, size, level) in [
+      ("stay", "Day", "standard", "Inspector"),
+      ("stay-block", "Day", "largest", "Collapsed"),
+      ("stay-review", "Night", "largest", "Full list"),
+      ("stay-final", "Night", "standard", "Inspector"),
+      ("alarm-return", "Night", "largest", "Full list"),
+      ("alarms", "Day", "standard", "Collapsed"),
+    ] {
+      let app = XCUIApplication()
+      app.launchArguments = ["--busy", mode, size, level, "--guided", scene]
+      app.launch()
+      defer { app.terminate() }
+      let mob = app.buttons["mob"]
+      XCTAssertTrue(mob.waitForExistence(timeout: 15))
+      XCTAssertTrue(mob.isHittable)
+      XCTAssertGreaterThanOrEqual(mob.frame.width, 56)
+      XCTAssertGreaterThanOrEqual(mob.frame.height, 56)
+      if scene.hasPrefix("alarm") {
+        XCTAssertTrue(app.buttons["status"].isHittable)
+        app.buttons["status"].tap()
+        XCTAssertTrue(app.scrollViews["trip-alerts"].waitForExistence(timeout: 5))
+      } else if scene == "stay-review" {
+        let review = app.staticTexts.matching(
+          NSPredicate(format: "label BEGINSWITH %@", "Review · Home"))
+        XCTAssertTrue(review.firstMatch.waitForExistence(timeout: 5))
+      } else if scene == "stay-final" {
+        XCTAssertTrue(app.buttons["live-instruments"].exists)
+      }
+      try auditDecision(app, "\(scene) · \(mode) · \(size) · \(level)")
+      mob.tap()
+      XCTAssertTrue(app.buttons["mob-reference"].waitForExistence(timeout: 5))
+    }
+  }
+}

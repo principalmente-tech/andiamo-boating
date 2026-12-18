@@ -4,6 +4,8 @@ import os
 import re
 import shutil
 import subprocess
+import time
+import sys
 from pathlib import Path
 
 PHONES = {"current": "iPhone 17", "compact": "iPhone 17e", "large": "iPhone 17 Pro Max"}
@@ -19,12 +21,79 @@ def identity(sha, tree, run, attempt):
 
 def accept(expected, report):
     return (all(report.get(k) == v for k, v in expected.items())
-            and report.get("conclusion") == "success" and report.get("images", 0) > 0
+            and report.get("conclusion") == "success" and report.get("images", 0) > 0 and report.get("profiles") is True
             and sorted(report.get("suites", [])) == sorted(SUITES + list(PHONES)))
+
+
+def verify_files(folder, report):
+    images = list(folder.glob("*.jpg"))
+    if len(images) != report.get("images") or any(p.stat().st_size == 0 for p in images):
+        return False
+    required = ["inventory.txt"] + [name + ".txt" for name in SUITES + list(PHONES)]
+    for name in PHONES:
+        counts = report.get(name + "Tests", {})
+        if not counts.get("totalTestCount") or counts["totalTestCount"] != counts.get("passedTests"):
+            return False
+        scenes = [p.name for p in images if p.name.startswith(name + "-")]
+        for marker in ("Day", "Night", "standard", "largest", "Collapsed", "Inspector",
+                       "Full list", "Guidance", "Detour", "Fuel", "stay-review", "alarm-return"):
+            if not any(marker in scene for scene in scenes):
+                return False
+    for coast in ("Liguria", "Cyrenaica"):
+        for suffix in (".json", "-cold.json"):
+            path = folder / (coast + suffix)
+            if not path.is_file():
+                return False
+            metrics = json.loads(path.read_text())
+            if metrics.get("complete") != 1 or not metrics.get("features"):
+                return False
+            if suffix == "-cold.json":
+                if metrics.get("responses") != 0 or metrics.get("requests", 0) < 2:
+                    return False
+            elif not metrics.get("responseBytes") or not metrics.get("peakRSS"):
+                return False
+    return all((folder / file).is_file() and (folder / file).stat().st_size for file in required)
 
 
 def output(*args):
     return subprocess.check_output(args, text=True).strip()
+
+
+def profiles(build, folder):
+    devices = json.loads(output("xcrun", "simctl", "list", "devices", "available", "-j"))
+    phone, = [d for d in devices["devices"]["com.apple.CoreSimulator.SimRuntime.iOS-26-5"]
+              if d["name"] == PHONES["current"]]
+    sim = ["xcrun", "simctl"]
+    device = phone["udid"]
+    bundle = "org.andiamo.chart"
+    output(*sim, "bootstatus", device, "-b")
+    output(*sim, "install", device, build / "Build/Products/Debug-iphonesimulator/Andiamo.app")
+    data = Path(output(*sim, "get_app_container", device, bundle, "data")) / "Documents"
+    complete = True
+    for coast in ("Liguria", "Cyrenaica"):
+        for cold in (False, True):
+            file = data / (coast + ("-cold" if cold else "") + ".json")
+            if file.exists():
+                raise ValueError("Unexpected prior data")
+            env = dict(os.environ, SIMCTL_CHILD_ANDIAMO_PROFILE=coast,
+                       SIMCTL_CHILD_ANDIAMO_DENY_NETWORK=str(int(cold)))
+            subprocess.run([*sim, "launch", "--terminate-running-process", device, bundle],
+                           env=env, check=True)
+            deadline = time.monotonic() + (45 if cold else 240)
+            while not file.exists() and time.monotonic() < deadline:
+                time.sleep(1)
+            output(*sim, "terminate", device, bundle)
+            if not file.exists():
+                complete = False
+                break
+            metrics = json.loads(file.read_text())
+            if not all(type(value) is int for value in metrics.values()):
+                raise ValueError("Unredacted metrics")
+            (folder / file.name).write_text(json.dumps(metrics, indent=2))
+            if not metrics["complete"]:
+                complete = False
+                break
+    return complete
 
 
 def run():
@@ -71,9 +140,20 @@ def run():
         diagnostic = diagnostic.encode()[:500000].decode(errors="ignore")
         (folder / (name + ".txt")).write_text(diagnostic)
         print(name, result.returncode, diagnostic[:1500])
-        return result.returncode == 0 and not any(re.search(r"\bskipped\b", s, re.I)
-                                                  and not re.search(r"\b0 skipped", s) for s in selected)
+        if name in SUITES:
+            external = {"liveTides", "tideReplay", "liveWarningFeeds", "liveReleaseIndex",
+                        "liveLegEvidence", "liveLegSeabed", "warningReplay", "realOfflineRepair"}
+            for line in lines:
+                if " skipped." in line:
+                    match = re.search(r"Test (\w+)\(\) skipped", line)
+                    if not match or match[1] not in external:
+                        return False
+                    report["separateChecks"].append(match[1])
+            if not any(re.search(r"Test run with [1-9]\d* tests? .*passed", s) for s in lines):
+                return False
+        return result.returncode == 0
 
+    report["separateChecks"] = []
     failed = False
     for suite in SUITES:
         if execute(suite, ["swift", "test", "--force-resolved-versions", "--filter", suite]):
@@ -89,7 +169,7 @@ def run():
         report[name] = destination
         save()
         result = temp / (name + ".xcresult")
-        args = project + ["-destination", destination]
+        args = project + ["-destination", destination, "-derivedDataPath", temp / "build"]
         if not execute(name, ["xcodebuild", "clean", "build", "test", *args,
                               "-parallel-testing-enabled", "NO", "-resultBundlePath", result]):
             failed = True
@@ -124,11 +204,23 @@ def run():
         else:
             report["suites"].append(name)
         save()
-    if failed or len(report["suites"]) != 5:
+        if name == "current" and counts["totalTestCount"]:
+            report["profiles"] = profiles(temp / "build", folder)
+            save()
+        shutil.rmtree(export)
+        shutil.rmtree(result)
+    if failed or len(report["suites"]) != 5 or not report.get("profiles") or not verify_files(folder, report):
         raise SystemExit("Incomplete simulator verification")
     report["conclusion"] = "success"
     save()
 
 
 if __name__ == "__main__":
-    run()
+    if len(sys.argv) == 1:
+        run()
+    else:
+        _, directory, sha, tree, run_id, attempt = sys.argv
+        root = Path(directory)
+        evidence = json.loads((root / "report.json").read_text())
+        if not accept(identity(sha, tree, run_id, attempt), evidence) or not verify_files(root, evidence):
+            raise SystemExit("Unverified snapshot")
