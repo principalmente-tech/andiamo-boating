@@ -34,6 +34,22 @@ struct Chart: View {
     )
   }
 
+  private func canvasLabel(place: Point?, boat: Point?) -> String {
+    let orientation = model.atHelm ? model.recording.orientation.label : "North up"
+    var parts = ["\(orientation) chart, crosshair \(projection.center.coordinates)"]
+    if let stay = model.recording.view.stay {
+      parts.append(stay.headline)
+    } else if let leg = model.recording.shown?.guidance {
+      parts.append("Active leg \(leg.leg + 1), next \(leg.target)")
+    }
+    if let selection = model.recording.selection {
+      parts.append("Rejoin point " + selection.join.point.minutes)
+    }
+    if let place { parts.append("Place " + place.minutes) }
+    if let boat { parts.append("Boat point " + boat.minutes) }
+    return parts.joined(separator: ", ")
+  }
+
   var body: some View {
     VStack(spacing: 0) {
       status
@@ -140,16 +156,7 @@ struct Chart: View {
       )
       .accessibilityElement()
       .accessibilityIdentifier("chart-canvas")
-      .accessibilityLabel(
-        [
-          (model.atHelm ? model.recording.orientation.label : "North up") + " chart, crosshair "
-            + projection.center.coordinates,
-          model.recording.view.stay?.headline
-            ?? model.recording.shown?.guidance.map { "Active leg \($0.leg+1), next " + $0.target },
-          model.recording.selection.map { "Rejoin point " + $0.join.point.minutes },
-          place.map { "Place " + $0.minutes }, boat.map { "Boat point " + $0.minutes },
-        ].compactMap { $0 }.joined(separator: ", ")
-      )
+      .accessibilityLabel(Text(verbatim: canvasLabel(place: place, boat: boat)))
       .accessibilityValue(
         model.exploring
           ? "Seabed overview, 1/16 arc minute, for context only"
@@ -204,6 +211,8 @@ struct Chart: View {
     let label =
       (deviating ? alarm + ", " + state.deviationStatus + ", " : "")
       + (warnings ? bulletin.caption : lead + ", Warnings unavailable")
+    let prefix = pause.map { $0 + ", " } ?? ""
+    let reading = summary.map { lead + ", " + $0 } ?? "\(label), \(model.notices.count) map notices"
     return HStack(spacing: 8) {
       if model.recording.view.canMOB {
         MOBButton(recorder: model.recording, colors: colors)
@@ -260,10 +269,7 @@ struct Chart: View {
         .contentShape(Rectangle())
       }
       .buttonStyle(.plain)
-      .accessibilityLabel(
-        (pause.map { $0 + ", " } ?? "")
-          + (summary.map { lead + ", " + $0 } ?? label + ", \(model.notices.count) map notices")
-      )
+      .accessibilityLabel(Text(verbatim: prefix + reading))
       .accessibilityHint(
         model.recording.inspectedAlarm != nil
           ? "Back"

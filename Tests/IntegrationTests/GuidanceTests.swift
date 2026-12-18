@@ -346,7 +346,7 @@ private func fixture() throws -> (Personal, SavedArea, FollowRoute) {
   #expect(legacy.deviationNM == 0.05)
 }
 
-@Test func detourOfflineReplay() throws {
+@MainActor @Test func detourOfflineReplay() throws {
   let env = ProcessInfo.processInfo.environment
   let dir =
     env["DETOUR_REPLAY"].map { URL(fileURLWithPath: $0) }

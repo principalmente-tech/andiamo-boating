@@ -152,8 +152,8 @@ struct TideSheet: View {
         text + ", " + spoken)
     } else {
       let date = String(clock.label(turn.date).prefix(11))
-      Text(kind + " · " + date + " · " + height + " · Timing unavailable")
-        .accessibilityLabel(kind + ", " + date + ", " + spoken + ", timing unavailable")
+      Text(verbatim: "\(kind) · \(date) · \(height) · Timing unavailable")
+        .accessibilityLabel(Text(verbatim: "\(kind), \(date), \(spoken), timing unavailable"))
     }
   }
 }

@@ -470,7 +470,7 @@ private func sample(_ seconds: Double, _ offset: Double = 0) -> TripFix {
 }
 
 #if DEBUG
-  @Test func stayTrainingScenes() throws {
+  @MainActor @Test func stayTrainingScenes() throws {
     for name in ["stay", "stay-block", "stay-review", "stay-final"] {
       let coordinator = FreeTripCoordinator(storage: MemoryTrips())
       let exercise = try StayExercise(name)
