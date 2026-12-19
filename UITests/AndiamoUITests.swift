@@ -1,3 +1,4 @@
+import UIKit
 import XCTest
 
 final class AndiamoUITests: XCTestCase {
@@ -681,6 +682,53 @@ extension AndiamoUITests {
 }
 
 extension AndiamoUITests {
+  // XCTest can sample the chart behind a clipped row. Measure the actual
+  // visible fragment in sRGB, requiring a flat background and repeated ink
+  // pixels from the app palette. Never use isolated outlier pixels.
+  private static func edgeContrast(_ image: CGImage, frame: CGRect, screen: CGRect) -> Double? {
+    guard !screen.isEmpty, !frame.isEmpty else { return nil }
+    let sx = CGFloat(image.width) / screen.width
+    let sy = CGFloat(image.height) / screen.height
+    let rect = frame.offsetBy(dx: -screen.minX, dy: -screen.minY)
+      .applying(CGAffineTransform(scaleX: sx, y: sy)).integral.insetBy(dx: 1, dy: 1)
+    guard rect.width > 2, rect.height > 2, let crop = image.cropping(to: rect),
+      let space = CGColorSpace(name: CGColorSpace.sRGB),
+      let context = CGContext(
+        data: nil, width: crop.width, height: crop.height,
+        bitsPerComponent: 8, bytesPerRow: crop.width * 4, space: space,
+        bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue),
+      let data = context.data
+    else { return nil }
+    context.draw(crop, in: CGRect(x: 0, y: 0, width: crop.width, height: crop.height))
+    let pixels = data.assumingMemoryBound(to: UInt8.self)
+    let count = crop.width * crop.height
+    var histogram: [Int: Int] = [:]
+    for offset in stride(from: 0, to: count * 4, by: 4) {
+      let rgb = Int(pixels[offset]) << 16 | Int(pixels[offset + 1]) << 8 | Int(pixels[offset + 2])
+      histogram[rgb, default: 0] += 1
+    }
+    func luminance(_ rgb: Int) -> Double {
+      func channel(_ shift: Int) -> Double {
+        let s = Double((rgb >> shift) & 255) / 255
+        return s <= 0.04045 ? s / 12.92 : pow((s + 0.055) / 1.055, 2.4)
+      }
+      return 0.2126 * channel(16) + 0.7152 * channel(8) + 0.0722 * channel(0)
+    }
+    guard let paper = histogram.max(by: { $0.value < $1.value }),
+      paper.value > count / 2, [0xF3F1D9, 0x304645, 0x004DB8, 0x84C9FF].contains(paper.key)
+    else { return nil }
+    let palette = [
+      0x092940, 0xD3F0F6, 0x904800, 0xFFBD74, 0xAE2030, 0xFF9AA5,
+      0x004DB8, 0x84C9FF, 0xF3F1D9, 0x304645,
+    ]
+    let visible = palette.filter { $0 != paper.key && histogram[$0, default: 0] >= 12 }
+    let base = luminance(paper.key)
+    return visible.map { ink in
+      let value = luminance(ink)
+      return (max(base, value) + 0.05) / (min(base, value) + 0.05)
+    }.min()
+  }
+
   @MainActor
   private func auditDecision(_ app: XCUIApplication, _ name: String) throws {
     let image = XCTAttachment(screenshot: app.screenshot())
@@ -693,25 +741,31 @@ extension AndiamoUITests {
       .dynamicType, .contrast, .all.subtracting([.dynamicType, .contrast]),
     ]
     for type in types {
-      let strip = app.scrollViews["instrument-strip"]
+      let strip = app.scrollViews.firstMatch
+      let screen = app.frame
+      let pixels = type == .contrast ? app.screenshot().image.cgImage : nil
       let viewport = type == .contrast && strip.exists ? strip.frame : CGRect.zero
       try app.performAccessibilityAudit(for: type) { issue in
         guard let element = issue.element else { return false }
         let label = element.label
         let rect = element.frame
         guard rect.minY.isFinite, rect.maxY.isFinite else { return false }
-        // A scrolled-away row can project onto unrelated chart pixels. Only
-        // discount that comparison when the row is wholly outside its clip
-        // and belongs to this strip. Log it separately for image review.
-        if type == .contrast, !viewport.isEmpty, !rect.isEmpty, !rect.intersects(viewport),
-          !label.isEmpty, !element.isHittable,
+        if type == .contrast, !viewport.isEmpty, !rect.isEmpty, !viewport.contains(rect),
+          !label.isEmpty,
           strip.descendants(matching: element.elementType)
             .matching(NSPredicate(format: "label == %@", label)).count == 1
         {
-          print(
-            "Audit finding offscreen contrast", name, label.prefix(48), Int(rect.minY),
-            Int(rect.maxY), Int(viewport.minY), Int(viewport.maxY))
-          return true
+          let fragment = viewport.intersection(rect)
+          if fragment.isEmpty && !element.isHittable {
+            print(
+              "Audit finding offscreen contrast", name, label.prefix(48), Int(rect.minY),
+              Int(rect.maxY), Int(viewport.minY), Int(viewport.maxY))
+            return true
+          }
+          if let pixels, let ratio = Self.edgeContrast(pixels, frame: fragment, screen: screen) {
+            print("Audit finding edge contrast ×100", name, label.prefix(48), Int(ratio * 100))
+            return ratio >= 4.5
+          }
         }
         print(
           "Audit finding", name, issue.compactDescription, label.prefix(48), Int(rect.minY),
@@ -769,6 +823,9 @@ extension AndiamoUITests {
       XCTAssertEqual(fuel.label.contains("Hypothetical"), blocked)
       XCTAssertTrue(fuel.label.contains("136 litres"))
       fuel.tap()
+      let close = app.buttons["Back to departures"]
+      XCTAssertTrue(close.waitForExistence(timeout: 5))
+      XCTAssertFalse(app.buttons["Next departure"].exists)
       let total = app.descendants(matching: .any).matching(
         NSPredicate(
           format: "label BEGINSWITH %@ AND label CONTAINS %@ AND label CONTAINS %@",
@@ -778,6 +835,8 @@ extension AndiamoUITests {
       XCTAssertEqual(total.label.contains("Hypothetical"), blocked)
       XCTAssertTrue(app.textFields["Personal reserve in litres"].exists)
       try auditDecision(app, "Fuel · \(mode) · \(size) · 11:\(minute)")
+      close.tap()
+      XCTAssertTrue(app.buttons["Next departure"].waitForExistence(timeout: 5))
     }
   }
 

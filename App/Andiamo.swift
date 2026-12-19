@@ -91,7 +91,10 @@ final class ChartModel {
     }
   }
   var tool = PlotTool.chart
-  var departures: DeparturePanel?
+  var showingFuel = false
+  var departures: DeparturePanel? {
+    didSet { if oldValue !== departures { showingFuel = false } }
+  }
   private(set) var automaticRefresh = true
   private(set) var checkingTrip = false
   private(set) var checkResults = [String]()

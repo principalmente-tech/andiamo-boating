@@ -237,7 +237,6 @@ struct InstrumentStrip: View {
       }
       .onChange(of: model.recording.selected) { _, _ in stopScroll.scrollTo(edge: .top) }
       .scrollDismissesKeyboard(.interactively)
-      .accessibilityIdentifier("instrument-strip")
       .scrollPosition($stopScroll)
       .onScrollGeometryChange(for: CGFloat.self) { geometry in
         geometry.contentOffset.y + geometry.contentInsets.top
@@ -247,6 +246,13 @@ struct InstrumentStrip: View {
         }
         if model.showingStops, let panel = model.stopPanel, panel.page == .results {
           panel.listOffset = max(0, offset)
+        }
+      }
+      .onChange(of: model.showingFuel) { _, expanded in
+        if expanded {
+          stopScroll.scrollTo(edge: .top)
+        } else if model.departures != nil {
+          reader.scrollTo("fuel-details", anchor: .center)
         }
       }
       .task(id: model.issueIndex) {

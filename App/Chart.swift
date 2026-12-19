@@ -527,6 +527,12 @@ private struct ChartPainter {
       return
     }
     var occupied = [CGRect(x: frame.midX - 24, y: frame.midY - 24, width: 48, height: 48)]
+    if let pair = route.pair {
+      for mark in [pair.out, pair.back].compactMap({ $0 }) {
+        let center = position(mark.point)
+        occupied.append(CGRect(x: center.x - 105, y: center.y - 76, width: 210, height: 152))
+      }
+    }
     if let trip {
       let home = position(trip.home.point)
       occupied.append(CGRect(x: home.x - 64, y: home.y - 55, width: 128, height: 66))
@@ -764,13 +770,17 @@ private struct ChartPainter {
         let ink = Color(home ? colors.ink : colors.track)
         context.stroke(tick, with: .color(Color(colors.land)), lineWidth: 7)
         context.stroke(tick, with: .color(ink), lineWidth: 3)
-        let y = at.y + sign * 24
-        context.fill(
-          Path(CGRect(x: at.x - 34, y: y - 10, width: 68, height: 20)),
-          with: .color(Color(colors.land)))
-        context.draw(
-          Text(home ? "Home" : "Outward").font(.caption.bold()).foregroundColor(ink),
-          at: CGPoint(x: at.x, y: y))
+        let title = context.resolve(
+          Text(home ? "Home" : "Outward").font(.caption.bold()).foregroundColor(ink))
+        let size = title.measure(in: frame.size)
+        let box = CGRect(
+          x: min(max(4, at.x - size.width / 2), frame.width - size.width - 4),
+          y: at.y + sign * (17 + size.height / 2) - size.height / 2,
+          width: size.width, height: size.height)
+        if frame.contains(at), frame.contains(box) {
+          context.fill(Path(box.insetBy(dx: -3, dy: -1)), with: .color(Color(colors.land)))
+          context.draw(title, in: box)
+        }
       }
     } else {
       context.stroke(reticle, with: .color(Color(colors.land)), lineWidth: 6)

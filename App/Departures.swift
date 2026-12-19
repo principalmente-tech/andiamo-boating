@@ -38,6 +38,16 @@ struct DepartureSheet: View {
     VStack(alignment: .leading, spacing: 8) {
       if panel.loading {
         ProgressView("Finding local clocks…")
+      } else if model.showingFuel, let row = panel.current {
+        if let block = row.headline {
+          Label(block, systemImage: "minus.octagon.fill").bold()
+            .foregroundStyle(Color(colors.danger)).accessibilityIdentifier("planned-block")
+        }
+        if row.limit?.canReview == false {
+          Text("Return blocked at limit").bold().foregroundStyle(Color(colors.danger))
+        }
+        Button("Back to departures") { model.showingFuel = false }
+        fuel(row)
       } else {
 
         if model.stretch == nil, let row = panel.current {
@@ -375,7 +385,8 @@ struct DepartureSheet: View {
 
   @ViewBuilder private func fuel(_ row: DeparturePreview) -> some View {
     if panel.revision != nil { Text("Temporary calculation").font(.headline) }
-    FuelSummary(row: row, inputs: $panel.fuel, colors: colors)
+    FuelSummary(row: row, inputs: $panel.fuel, colors: colors, expanded: $model.showingFuel).id(
+      "fuel-details")
     if panel.canCorrectFuel {
       Button("Save fuel correction") { model.proposeComparison(fuelOnly: true) }
         .buttonStyle(critical).disabled(model.sample || model.failedSave || model.savingReview)

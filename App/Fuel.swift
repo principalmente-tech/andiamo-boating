@@ -95,7 +95,7 @@ struct FuelSummary: View {
   let row: DeparturePreview
   @Binding var inputs: FuelInputs
   let colors: ChartColors
-  @State private var expanded = false
+  @Binding var expanded: Bool
   @Environment(\.dynamicTypeSize) private var type
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
