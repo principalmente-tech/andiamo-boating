@@ -162,3 +162,43 @@ private actor RawFixture: RangeTransport {
   #expect(nearby.features.isEmpty)
   #expect(survey.revision == nearby.revision)
 }
+
+@Test func rawLargeColumnSelection() async throws {
+  let bytes = try RawFixture().bytes.subdata(in: 479..<558)
+  let shapes = try RawPage(bytes, column: 8, count: 4).strings()
+  let reader = try GeometryStream(
+    first: bytes.dropLast(12), size: bytes.count, rows: 4, selected: [0, 3])
+  #expect(throws: CoastError.self) { try reader.finish() }
+  try reader.consume(bytes.suffix(12))
+  #expect(try reader.finish() == [0: shapes[0], 3: shapes[3]])
+  #expect(throws: CoastError.self) { try reader.consume(Data([0])) }
+  #expect(throws: CoastError.self) {
+    try GeometryStream(first: bytes, size: bytes.count + 1, rows: 4, selected: [0])
+  }
+}
+
+@Test func rawSeparatePaths() {
+  let area = Bounds(Point(32, 31), Point(33, 32))
+  let west = [Point(-180, 31), Point(-165, 32)]
+  let east = [Point(175, 31), Point(180, 32)]
+  #expect(GeometryStream.disjoint([west, east], from: [area]))
+  #expect(!GeometryStream.disjoint([west + east], from: [area]))
+  #expect(!GeometryStream.disjoint([west, [Point(31, 31), Point(34, 32)]], from: [area]))
+  #expect(!GeometryStream.disjoint([[]], from: [area]))
+}
+
+@Test func rawMultiplePages() async throws {
+  let first = try RawFixture().bytes.subdata(in: 479..<558)
+  let last = try RawFixture("stops").bytes.subdata(in: 744..<835)
+  let column = first + last
+  let shapes = try RawPage(last, column: 8, count: 7).strings()
+  let selected = try await GeometryStream.read(column: column.indices, rows: 11, selected: [5]) {
+    offset, size in column.subdata(in: offset..<(offset + size))
+  }
+  #expect(selected == [5: shapes[1]])
+  await #expect(throws: CoastError.self) {
+    try await GeometryStream.read(column: column.indices, rows: 10, selected: [0]) {
+      offset, size in column.subdata(in: offset..<(offset + size))
+    }
+  }
+}

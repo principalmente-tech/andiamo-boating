@@ -29,6 +29,29 @@ class Verification(unittest.TestCase):
         self.assertIn("testStayAndAlarmDecisions", audits)
         self.assertIn("testMOBPriority", journeys)
 
+    def test_fresh_journey_host(self):
+        from unittest.mock import patch, call
+        from verification import restart
+        with patch("verification.output") as command:
+            restart("device")
+            self.assertEqual(command.call_args_list, [
+                call("xcrun", "simctl", "shutdown", "device"),
+                call("xcrun", "simctl", "bootstatus", "device", "-b")])
+
+    def test_cold_matches(self):
+        from verification import cold_matches
+        live = dict(features=17, holes=0, forecastSeries=4)
+        cold = dict(live, restoredSelection=1, stops=1, gaps=2, sections=2,
+                    injectedHazardEvents=1, responses=0, responseBytes=0, requests=2)
+        self.assertTrue(cold_matches(live, cold))
+        for key in cold:
+            partial = cold.copy()
+            del partial[key]
+            self.assertFalse(cold_matches(live, partial), key)
+        for key, value in dict(features=14, responses=1, requests=1, restoredSelection=0,
+                               forecastSeries=3, stops=0, injectedHazardEvents=0).items():
+            self.assertFalse(cold_matches(live, dict(cold, **{key: value})), key)
+
     def test_exact_snapshot(self):
         expected = identity("a"*40, "b"*40, "123", "1")
         evidence = dict(expected, conclusion="success", suites=["CoastTests", "IntegrationTests",

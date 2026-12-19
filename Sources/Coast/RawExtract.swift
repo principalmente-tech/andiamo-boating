@@ -81,6 +81,29 @@ extension RawGroup {
     return result
   }
 
+  fileprivate func distantRows(
+    _ records: [RawRecord], archive: RangeArchive, regions: [Bounds]
+  ) async throws -> Set<Int> {
+    let column = columns[8].range
+    let wide = records.filter { !$0.optional && $0.bounds.east - $0.bounds.west >= 180 }
+    guard !wide.isEmpty, column.count <= GeometryStream.limit else { return [] }
+    let shapes = try await GeometryStream.read(
+      column: column, rows: count, selected: Set(wide.map(\.index))
+    ) { offset, length in
+      try await archive.read(offset: offset, length: length)
+    }
+    var distant = Set<Int>()
+    for row in wide {
+      guard let bytes = shapes[row.index] else { throw CoastError.invalid }
+      let paths = try RawCursor(bytes).paths()
+      guard paths.allSatisfy({ $0.allSatisfy(row.bounds.contains) }) else {
+        throw CoastError.invalid
+      }
+      if GeometryStream.disjoint(paths, from: regions) { distant.insert(row.index) }
+    }
+    return distant
+  }
+
   fileprivate func features(_ records: [RawRecord], bytes: Data, gap: inout Bool) throws
     -> [Feature]
   {
@@ -186,7 +209,13 @@ public func extractRaw(_ cells: [Bounds], transport: any RangeTransport) async t
         continue
       }
       guard geometry.count <= 40 << 20 else {
-        for row in candidates {
+        let distant: Set<Int>
+        do {
+          distant = try await group.distantRows(candidates, archive: archive, regions: regions)
+        } catch CoastError.unsupported {
+          distant = []
+        }
+        for row in candidates where !distant.contains(row.index) {
           if row.optional {
             gap = true
           } else {

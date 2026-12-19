@@ -111,7 +111,7 @@ of adjacent seas. This checks eligibility only. It cannot establish a sea
 boundary, complete islands, live archive coverage or safe passage.
 
 Check remaining free allowances including other clients before any live
-probe. Use `LIVE_BASIN=1 make benchmark-coasts` to add five public base
+probe. Use `LIVE_BASIN=1 BASIN_MAX_BYTES=250000000 make benchmark-coasts` to add five public base
 cuts to the two independent cold profiles. Each cut needs both archives,
 original coastline and display water, a complete saved mask, a successful
 review of the specified segment, an overzoom label and a blocked extension
@@ -139,3 +139,13 @@ A change to the estimate stops the sample by default. Set BASIN_MAX_BYTES
 to an explicit decimal byte ceiling per independent base cut to accept
 revised estimates up to that value during the live sweep. Each increase
 is printed. This option has no effect on the app or either cold profile.
+
+The optional BASIN_MAX_BYTES explicitly approves revised estimates up to that
+many bytes per sample. Without it the benchmark stops at the first overrun.
+On 19 December the Port Said approach required a wide-object page in the
+OpenPlanetData v1 archive (ETag ae9afe046605af577bdd47397f1ef292-5570).
+The two component bounds of relation 8890494 fall in the Pacific. Its
+combined bounding box spans all longitudes. Full validation of the selected
+page and separate component bounds allowed this revision to pass without
+ignoring restrictions in the requested area. Missing survey depths, local
+listings and unknown notice coverage still apply.

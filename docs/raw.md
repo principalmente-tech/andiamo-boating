@@ -70,7 +70,16 @@ supports the observed single-page, Zstd-compressed layout with optional
 dictionaries, delta encoding and split doubles. New encodings or
 inconsistent metadata invalidate the extraction. A group index over
 16 MiB or 200,000 rows, or a required geometry block over 40 MiB,
-leaves affected cells unverified. Expanded geometry is capped at 64 MiB.
+leaves affected cells unverified. Ordinary pages expand to at most 64 MiB. For
+required features whose bounding boxes span at least 180 degrees,
+an oversized column can instead be checked for false intersection
+across the date line. The reader walks at most 32 page headers in
+192 MiB, streaming selected pages (320 MiB expanded per page, 16 MiB
+Zstd window, 16 MiB selected WKB in total). It checks every selected
+frame and the total row count. A feature is excluded only if all its
+component paths have unambiguous bounds disjoint from the request.
+Unresolved intersections still leave gaps. Normal transfer approval
+and storage checks apply to every range.
 Ferry routes and submarine cables are outside this extraction. The
 reader never closes a gap or uses the absence of records as evidence
 for safe water. Complete scans with no matches describe the indexed

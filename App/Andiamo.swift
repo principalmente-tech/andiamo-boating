@@ -2346,8 +2346,7 @@ extension ChartModel {
         report["warningChecks"] = await queue.warnings().summary([area.id]).checks.count
         report["tideRequests"] = await queue.tides()[area.id]?.requests ?? 0
         report["gridRequests"] = await queue.seabed()[area.id]?.requests ?? 0
-        let center = dense ? Point(8.98, 44.25) : Point(22, 33.04)
-        let outing = PublicOuting(center: center, scale: 0.07, boat: dense)
+        let outing = PublicOuting.coast(dense: dense)
         let journal = TripJournal(directory: directory)
         let board = await queue.warnings()
         if cold {
@@ -2365,8 +2364,11 @@ extension ChartModel {
             report["divertedSections"] = repeated.sections.count
             report["divertedStops"] = repeated.stops.count
           } else {
-            report["route20NMMS"] = try outing.timedRoute(area, board: board)
+            report["route20NMMS"] = try PublicOuting(
+              center: Point(22, 33.04), scale: 0.07, boat: false
+            ).timedRoute(area, board: board)
           }
+          report["injectedHazardEvents"] = trip.alarmEvents.filter { $0.category == .hazard }.count
           report["sections"] = trip.sections.count
           report["stops"] = trip.stops.count
           report["gaps"] = trip.gaps.count

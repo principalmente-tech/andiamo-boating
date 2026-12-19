@@ -45,13 +45,21 @@
         + Int(elapsed.components.attoseconds / 1_000_000_000_000_000)
     }
 
+    public static func coast(dense: Bool) -> Self {
+      dense
+        ? Self(center: Point(9.196, 44.265), scale: 0.085, boat: true)
+        : Self(center: Point(22.14, 32.972), scale: 0.08, boat: false)
+    }
+
+    private var bend: Double { (boat ? 0.66 : -0.66) * scale }
+
     public func plan(_ area: SavedArea, board: WarningBoard) throws -> Personal {
-      let start = Point(center.lon - scale, center.lat)
-      let stop = Point(center.lon + scale, center.lat)
+      let start = Point(center.lon - scale, center.lat + bend)
+      let stop = Point(center.lon + scale, center.lat + bend)
       var book = Personal()
       try book.start("Public exercise", points: [start, center, stop])
       try book.addReturn(reverse: false)
-      try book.change([stop, Point(center.lon, center.lat - scale / 2), start])
+      try book.change([stop, Point(center.lon, center.lat - bend / 2), start])
       book.plans[0].work?.draftTime = TripTiming(
         homeZone: "UTC", departure: board.now, knots: 9, stay: 10800,
         deadline: board.now + 32400, stopZone: "UTC", origin: start, stop: stop)
@@ -70,7 +78,7 @@
       return book
     }
 
-    private var approach: Point { Point(center.lon - scale / 2, center.lat) }
+    private var approach: Point { Point(center.lon - scale / 2, center.lat + bend / 2) }
 
     public func outbound(
       _ book: Personal, _ area: SavedArea, _ board: WarningBoard, _ journal: TripJournal,
@@ -91,17 +99,31 @@
       if let offer = proposal.offer {
         _ = trip.send(.acceptFollow(offer.id, [], false), at: start)
       }
+      var drill = board
+      drill.mandatory.append(
+        Notice(
+          authority: "Exercise", series: "Outing", identifier: "Injected hazard",
+          issued: start, start: start, end: start + 30, kind: .navigation, title: "Floating debris",
+          wording: "Simulated hazard", scope: "Exercise only", credit: "Injected",
+          shapes: [.point(route.path[0])]))
+      let alert = trip.send(.navigation(book, [area], drill), at: start)
+      guard alert.alarms.contains(where: { $0.id == "Injected hazard" && $0.contact }) else {
+        throw Failure.noOutward
+      }
       _ = trip.send(.tick, at: start + 35)
       _ = trip.send(.navigation(book, [], board), at: start + 36)
-      _ = fix(approach, start + 40)
-      _ = trip.send(.navigation(book, [area], board), at: start + 41)
-      for i in 1...3 { _ = fix(approach, start + 41 + Double(i)) }
+      guard fix(approach, start + 1000).active?.last.point == approach else {
+        throw Failure.noOutward
+      }
+      _ = trip.send(.navigation(book, [area], board), at: start + 1001)
+      for i in 1...3 { _ = fix(approach, start + 1001 + Double(i)) }
       if pauseAtTurn {
-        guard let active = fix(approach, start + 45).active, active.guidance != nil else {
+        guard let active = fix(approach, start + 1005).active, active.guidance != nil else {
           throw Failure.noOutward
         }
         return active.id
       }
+      _ = fix(center, start + 1800)
       _ = fix(stop, start + 7200)
       let arrived = trip.send(.confirmArrival, at: start + 7200)
       guard let active = arrived.active, active.openStop != nil else { throw Failure.noArrival }
@@ -115,7 +137,7 @@
       guard let plan = book.current, let route = FollowRoute(plan, direction: .out),
         let start = plan.timing?.departure, let stop = route.path.last
       else { throw Failure.noReturn }
-      var now = start + (divert ? 90 : 18000)
+      var now = start + (divert ? 1050 : 18000)
       let trip = FreeTripCoordinator(storage: journal)
       let cold = trip.send(.foreground(.precise), at: now)
       _ = trip.send(.navigation(book, [area], board), at: now)
@@ -135,7 +157,7 @@
         guard let original = recovered.active, let anchor = DetourAnchor(original),
           let section = original.guidance
         else { throw Failure.noResume }
-        let alternative = Point(center.lon, center.lat - scale)
+        let alternative = Point(center.lon, center.lat - bend * 1.5)
         let setup = DetourDestination(
           route: section.route, recordedHome: original.home.point, start: approach, now: now)
         let link = StopLink(

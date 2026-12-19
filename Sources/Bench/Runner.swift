@@ -8,12 +8,13 @@ struct Denied: RangeTransport {
 }
 
 actor Audit: RangeTransport {
-  let http = HTTPTransport()
+  // One ephemeral session for the command lifetime avoids a Linux libcurl teardown race.
+  private static let http = HTTPTransport()
   var bytes = 0, requests = 0
   func fetch(_ request: RangeQuery) async throws -> RangeReply {
     requests += 1
     do {
-      let reply = try await http.fetch(request)
+      let reply = try await Self.http.fetch(request)
       bytes += reply.body.count
       print(
         request.url.lastPathComponent, reply.status, reply.media, reply.contentRange,

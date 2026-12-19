@@ -4,6 +4,25 @@
 
   @testable import Coast
 
+  @Test func publicScaleResume() throws {
+    let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: folder) }
+    let journal = TripJournal(directory: folder)
+    var chart = Snapshot()
+    chart.area = Bounds(Point(8.9, 44.1), Point(9.35, 44.35))
+    chart.features = [
+      Feature(id: "shore", kind: "coastline", paths: [[Point(8.9, 44.349), Point(9.35, 44.349)]])
+    ]
+    chart.downloaded = Date()
+    let area = SavedArea(id: UUID(), name: "Exercise", chart: chart)
+    let outing = PublicOuting.coast(dense: true)
+    let board = WarningBoard()
+    let book = try outing.plan(area, board: board)
+    let id = try outing.outbound(book, area, board, journal, free: true, pauseAtTurn: true)
+    let trip = try outing.home(book, area, board, journal, divert: true)
+    #expect(trip.id == id && trip.sections.count >= 3)
+  }
+
   @Test func outingAcrossLaunch() throws {
     let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
     defer { try? FileManager.default.removeItem(at: root) }
@@ -30,6 +49,8 @@
       #expect(saved.stops.count == 1)
       #expect(!saved.gaps.isEmpty)
       #expect(saved.sections.count >= 2)
+      #expect(saved.alarmEvents.contains { $0.category == .hazard })
+      #expect(saved.sections[0].route.path[0].lat != saved.sections[0].route.path[1].lat)
       let alternate = try PublicOuting.repeatJournal(in: folder, cold: false)
       let repeatID = try outing.outbound(
         book, area, WarningBoard(), alternate, free: true, pauseAtTurn: true)

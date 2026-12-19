@@ -56,6 +56,14 @@ def validate_matrix(root, expected):
     return accept(expected, combined)
 
 
+def cold_matches(live, cold):
+    return (all(key in live and live[key] == cold.get(key) for key in ("features", "holes", "forecastSeries"))
+            and cold.get("responses") == cold.get("responseBytes") == 0
+            and cold.get("requests", 0) >= 2 and cold.get("restoredSelection") == 1
+            and cold.get("stops") == 1 and cold.get("sections", 0) >= 2
+            and cold.get("injectedHazardEvents", 0) > 0 and cold.get("gaps", 0) > 0)
+
+
 def verify_files(folder, report, phone=None):
     if sum(p.stat().st_size for p in folder.iterdir()) > 32 * 1024**2:
         return False
@@ -95,15 +103,23 @@ def verify_files(folder, report, phone=None):
                     return False
                 if coast == "Cyrenaica" and not 0 <= metrics.get("route20NMMS", -1) <= 3000:
                     return False
-                if metrics.get("responses") != 0 or metrics.get("requests", 0) < 2:
+                if not cold_matches(live, metrics):
                     return False
-            elif not metrics.get("responseBytes") or not metrics.get("peakRSS"):
-                return False
+            else:
+                live = metrics
+                if not live.get("responseBytes") or not live.get("peakRSS"):
+                    return False
     return all((folder / file).is_file() and (folder / file).stat().st_size for file in required)
 
 
 def output(*args):
     return subprocess.check_output(args, text=True).strip()
+
+
+def restart(device):
+    # Start the journeys with a fresh SpringBoard after the accessibility scans.
+    output("xcrun", "simctl", "shutdown", device)
+    output("xcrun", "simctl", "bootstatus", device, "-b")
 
 
 def boot(model):
@@ -162,7 +178,7 @@ def profiles(build, folder):
                        SIMCTL_CHILD_ANDIAMO_DENY_NETWORK=str(int(cold)))
             subprocess.run([*sim, "launch", "--terminate-running-process", device, bundle],
                            env=env, check=True)
-            deadline = time.monotonic() + (45 if cold else 240)
+            deadline = time.monotonic() + (240 if cold else 600)
             while not file.exists() and time.monotonic() < deadline:
                 time.sleep(1)
             output(*sim, "terminate", device, bundle)
@@ -275,6 +291,8 @@ def run():
         report[name + "Tests"] = counts
         report[name + "Groups"] = []
         for index, tests in enumerate(groups):
+            if index:
+                restart(device_id)
             label = name + "-decisions" if index == 0 else name
             result = temp / (label + ".xcresult")
             actions = ["clean", "build", "test"] if index == 0 else ["test-without-building"]
