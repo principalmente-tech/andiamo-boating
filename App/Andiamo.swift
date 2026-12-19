@@ -107,10 +107,25 @@ final class ChartModel {
     return departures == nil ? areas.first { $0.chart.hasDetail(at: snapshot.center) }?.id : nil
   }
 
+  private(set) var cooling = false
+
+  func powerChanged() async {
+    let process = ProcessInfo.processInfo
+    let hot = process.thermalState == .serious || process.thermalState == .critical
+    cooling = hot
+    await queue.setPower(low: process.isLowPowerModeEnabled, hot: hot)
+    if loadedPersonal { jobs = await queue.progress() }
+  }
+
   func foreground(_ active: Bool) async {
     visible = active
     guard !sample else { return }
-    if !active { await queue.cancelRefresh() } else if loadedPersonal { await refresh() }
+    if !active {
+      await queue.cancelRefresh()
+    } else {
+      await powerChanged()
+      if loadedPersonal { await refresh() }
+    }
   }
 
   func automatic(_ value: Bool) {
@@ -621,6 +636,9 @@ final class ChartModel {
           let area = i.isMultiple(of: 2) ? training.first : training.second
           if !ProcessInfo.processInfo.arguments.contains("--guided") { areas = [area] }
           departures?.reload(areas, board: board)
+          #if targetEnvironment(simulator)
+            if i > 0 { recording.loadFix() }
+          #endif
           incidentLoad = "Simulated alarm · Download and forecast refresh \(i + 1)"
           _ = try await Task.detached {
             try PassageResult(training.book, areas: [area], board: training.board)
@@ -671,7 +689,7 @@ final class ChartModel {
       navigationChanged()
     }
     while !Task.isCancelled && !sample {
-      try? await Task.sleep(for: .milliseconds(jobs.isEmpty ? 1500 : 400))
+      try? await Task.sleep(for: .milliseconds(jobs.isEmpty || recording.pressure ? 1500 : 400))
       if visible { await refresh() }
     }
   }
@@ -748,11 +766,9 @@ final class ChartModel {
       && (recording.view.active != nil || departures == nil || departures?.current != nil)
     {
       if recording.view.active != nil || recording.view.status == .waiting {
-        if !recording.pressure {
-          await queue.refreshVisible(
-            .visible, area: freeArea, areaOnly: true,
-            guided: (recording.view.waitingRoute ?? recording.view.active?.guidance?.route)?.path)
-        }
+        await queue.refreshVisible(
+          .visible, area: freeArea, areaOnly: true,
+          guided: (recording.view.waitingRoute ?? recording.view.active?.guidance?.route)?.path)
       } else {
         await queue.refreshVisible(.visible, row: departures?.current, area: openArea)
       }
@@ -1353,9 +1369,13 @@ struct Helm: View {
             Text(transportReport).accessibilityIdentifier("transport-audit")
           }
         #endif
+        PinnedTurn(model: model, colors: colors)
         MOBReference(recorder: recorder, colors: colors)
         #if DEBUG
           if let load = model.incidentLoad {
+            #if targetEnvironment(simulator)
+              LoadIntervals(recorder: recorder)
+            #endif
             Text(load).font(.footnote.bold()).dynamicTypeSize(...DynamicTypeSize.large)
               .accessibilityIdentifier("mob-load")
           }
@@ -1404,6 +1424,14 @@ struct Helm: View {
       }
     #endif
     .task { await model.monitor() }
+    .onReceive(
+      NotificationCenter.default.publisher(for: ProcessInfo.thermalStateDidChangeNotification)
+    ) { _ in
+      Task { await model.powerChanged() }
+    }
+    .onReceive(NotificationCenter.default.publisher(for: .NSProcessInfoPowerStateDidChange)) { _ in
+      Task { await model.powerChanged() }
+    }
     .task(id: phase) {
       guard phase == .active else { return }
       while !Task.isCancelled {
@@ -2308,6 +2336,7 @@ extension ChartModel {
         let outing = PublicOuting(center: center, scale: 0.07, boat: dense)
         let journal = TripJournal(directory: directory)
         let board = await queue.warnings()
+        let repeatJournal = TripJournal(directory: directory.appendingPathComponent("repeat"))
         if cold {
           let camera = try await queue.view()
           let restored = await queue.chart(camera)
@@ -2316,6 +2345,14 @@ extension ChartModel {
           }
           report["restoredSelection"] = 1
           let trip = try outing.home(await queue.personal, area, board, journal)
+          if dense {
+            let repeated = try outing.home(
+              await queue.personal, area, board, repeatJournal, divert: true)
+            report["divertedSections"] = repeated.sections.count
+            report["divertedStops"] = repeated.stops.count
+          } else {
+            report["route20NMMS"] = try outing.timedRoute(area, board: board)
+          }
           report["sections"] = trip.sections.count
           report["stops"] = trip.stops.count
           report["gaps"] = trip.gaps.count
@@ -2336,6 +2373,9 @@ extension ChartModel {
           let book = try outing.plan(area, board: board)
           try await queue.savePersonal(book)
           _ = try outing.outbound(book, area, board, journal, free: !dense)
+          if dense {
+            _ = try outing.outbound(book, area, board, repeatJournal, free: true, pauseAtTurn: true)
+          }
         }
         report["complete"] = 1
       } catch {

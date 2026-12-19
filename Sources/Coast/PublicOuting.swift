@@ -16,6 +16,22 @@
       self.boat = boat
     }
 
+    public func timedRoute(_ area: SavedArea, board: WarningBoard) throws -> Int {
+      let half = 10 / (60 * cos(center.lat * .pi / 180))
+      let start = Point(center.lon - half, center.lat)
+      let end = Point(center.lon + half, center.lat)
+      let clock = ContinuousClock()
+      let elapsed = try clock.measure {
+        let router = WaterRouter(
+          areas: [area], notices: Array(board.incidents.values), now: board.now,
+          width: PassageWidth())
+        let path = try router.route(start, end)
+        guard path.first == start, path.last == end else { throw Failure.noOutward }
+      }
+      return Int(elapsed.components.seconds) * 1000
+        + Int(elapsed.components.attoseconds / 1_000_000_000_000_000)
+    }
+
     public func plan(_ area: SavedArea, board: WarningBoard) throws -> Personal {
       let start = Point(center.lon - scale, center.lat)
       let stop = Point(center.lon + scale, center.lat)
@@ -41,8 +57,11 @@
       return book
     }
 
+    private var approach: Point { Point(center.lon - scale / 2, center.lat) }
+
     public func outbound(
-      _ book: Personal, _ area: SavedArea, _ board: WarningBoard, _ journal: TripJournal, free: Bool
+      _ book: Personal, _ area: SavedArea, _ board: WarningBoard, _ journal: TripJournal,
+      free: Bool, pauseAtTurn: Bool = false
     ) throws -> UUID {
       guard let plan = book.current, let route = FollowRoute(plan, direction: .out),
         let start = plan.timing?.departure, let stop = route.path.last
@@ -61,9 +80,15 @@
       }
       _ = trip.send(.tick, at: start + 35)
       _ = trip.send(.navigation(book, [], board), at: start + 36)
-      _ = fix(center, start + 40)
+      _ = fix(approach, start + 40)
       _ = trip.send(.navigation(book, [area], board), at: start + 41)
-      for i in 1...3 { _ = fix(center, start + 41 + Double(i)) }
+      for i in 1...3 { _ = fix(approach, start + 41 + Double(i)) }
+      if pauseAtTurn {
+        guard let active = fix(approach, start + 45).active, active.guidance != nil else {
+          throw Failure.noOutward
+        }
+        return active.id
+      }
       _ = fix(stop, start + 7200)
       let arrived = trip.send(.confirmArrival, at: start + 7200)
       guard let active = arrived.active, active.openStop != nil else { throw Failure.noArrival }
@@ -71,26 +96,65 @@
     }
 
     public func home(
-      _ book: Personal, _ area: SavedArea, _ board: WarningBoard, _ journal: TripJournal
+      _ book: Personal, _ area: SavedArea, _ board: WarningBoard, _ journal: TripJournal,
+      divert: Bool = false
     ) throws -> FreeTrip {
       guard let plan = book.current, let route = FollowRoute(plan, direction: .out),
         let start = plan.timing?.departure, let stop = route.path.last
       else { throw Failure.noReturn }
-      let now = start + 18000
+      var now = start + (divert ? 90 : 18000)
       let trip = FreeTripCoordinator(storage: journal)
       let cold = trip.send(.foreground(.precise), at: now)
       _ = trip.send(.navigation(book, [area], board), at: now)
-      let fix = TripFix(point: stop, time: now, error: 3)
+      let fix = TripFix(point: divert ? approach : stop, time: now, error: 3)
       let ready = trip.send(.fix(cold.ticket, fix), at: now)
       guard ready.canResume else { throw Failure.noResume }
       let resumed = trip.send(.resume(.precise), at: now)
+      var back = route.back
+      if divert {
+        var recovered = resumed
+        for _ in 1...3 {
+          now += 1
+          recovered = trip.send(
+            .fix(resumed.ticket, TripFix(point: approach, time: now, error: 3)), at: now)
+        }
+        if recovered.turnQuestion { recovered = trip.send(.retainLeg, at: now) }
+        guard let original = recovered.active, let anchor = DetourAnchor(original),
+          let section = original.guidance
+        else { throw Failure.noResume }
+        let alternative = Point(center.lon, center.lat - scale)
+        let setup = DetourDestination(
+          route: section.route, recordedHome: original.home.point, start: approach, now: now)
+        let link = StopLink(
+          id: "exercise", label: "Alternate", place: alternative, water: alternative)
+        let candidate = try setup.route(link, areas: [area], board: board.forDetour(at: now))
+        guard let change = setup.proposal(candidate), change.back.last == original.home.point,
+          trip.send(.detour(anchor, change), at: now).offer != nil,
+          trip.send(.cancelFollow, at: now).active?.guidance?.route.path == section.route.path,
+          let offer = trip.send(.detour(anchor, change), at: now).offer,
+          trip.send(.acceptFollow(offer.id, [], false), at: now).active?.guidance?.route.path
+            == change.path
+        else { throw Failure.noReview }
+        back = change.back
+        for point in change.path.dropFirst() {
+          now += 900
+          _ = trip.send(.fix(resumed.ticket, TripFix(point: point, time: now, error: 3)), at: now)
+        }
+        guard trip.send(.confirmArrival, at: now).active?.openStop != nil else {
+          throw Failure.noArrival
+        }
+        now += 10800
+        _ = trip.send(
+          .fix(resumed.ticket, TripFix(point: alternative, time: now, error: 3)), at: now)
+      }
       guard let review = trip.send(.reviewHome, at: now).homeReview else { throw Failure.noReview }
       let returning = trip.send(.followHome(review.id, []), at: now)
       guard returning.active?.openStop == nil else { throw Failure.noDeparture }
-      for (index, point) in route.back.dropFirst().enumerated() {
+      for (index, point) in back.dropFirst().enumerated() {
         let time = now + Double(index + 1) * 900
         _ = trip.send(.fix(resumed.ticket, TripFix(point: point, time: time, error: 3)), at: time)
       }
+      now += Double(max(0, back.count - 3)) * 900
       _ = trip.send(.proposeFinish, at: now + 1801)
       _ = trip.send(.confirm, at: now + 1802)
       let reopened = FreeTripCoordinator(storage: journal).send(.tick, at: now + 1803)

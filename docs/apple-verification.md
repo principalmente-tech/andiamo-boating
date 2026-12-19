@@ -24,7 +24,7 @@ done
 
 ## Public verification procedure
 
-The owner superseded the private billing preflight for Phase 20, including fixes and independent QA. Recheck PUBLIC visibility on principalmente-tech/andiamo-boating immediately before each request. Stop if private or unknown. Standard hosted runners only, zero spend, one job within GitHub’s hosted job limit, at most 96 MiB of sanitized evidence retained one day. Never send local commit history. Inspect the full diff, tracked and new files for personal data, secrets, signing material, logs, downloads and generated products. Keep attribution. Use only the authorized Agentico isolated generic-author snapshot. Publication remains separate and manual.
+The owner superseded the private billing preflight for Phase 20, including fixes and independent QA. Recheck PUBLIC visibility on principalmente-tech/andiamo-boating immediately before each request. Stop if private or unknown. Standard hosted runners only, zero spend, one workflow with three parallel macos-26-intel jobs within GitHub’s hosted job limits, at most 96 MiB of sanitized evidence retained one day (32 MiB per device). The current phone job also runs both package suites and both real profiles. Never send local commit history. Inspect the full diff, tracked and new files for personal data, secrets, signing material, logs, downloads and generated products. Keep attribution. Use only the authorized Agentico isolated generic-author snapshot. Publication remains separate and manual.
 
 ```sh
 git diff HEAD
@@ -53,7 +53,7 @@ Open the project locally in Xcode, select the Andiamo app target, sign in to you
 Set tree and attempt from the matching receipt and run metadata. Validate the extracted directory before human review.
 
 ```sh
-python3 -B Scripts/verification.py "$evidence_dir/native-$sha-$attempt" "$sha" "$tree" "$run_id" "$attempt"
+python3 -B Scripts/verification.py "$evidence_dir" "$sha" "$tree" "$run_id" "$attempt"
 ```
 
 The debug-only profile launch uses public rectangles and an isolated folder per coast. The cold process receives ANDIAMO_DENY_NETWORK before startup. Counts include failed controls. Disk usage samples logical file sizes every 100 ms, which can miss transients. The elapsed interval covers opening, queuing and extraction. Inspect holes, missing fields, overruns and failed transfers before drawing conclusions. The simulated fixes and stay clock do not establish GPS accuracy.

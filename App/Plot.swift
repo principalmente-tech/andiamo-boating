@@ -89,7 +89,6 @@ struct PlotSheet: View {
         switch model.tool {
         case .chart:
           rows {
-            Button("Plan") { model.begin([]) }.buttonStyle(critical)
             Button("Measure") { model.enter(.measure) }
             Button("Library") { model.enter(.log) }
           }
@@ -410,7 +409,7 @@ struct PlotSheet: View {
       let role =
         book.current?.generated(book.direction).contains(i) == true ? "Suggested turn" : "Required"
       Button("Point \(i+1) · " + role + " · " + points[i].minutes) { model.pan(points[i]) }
-      DisclosureGroup("Edit point \(i+1)") {
+      DisclosureGroup("Point options · \(i+1)") {
         rows {
           Button("Move") {
             model.editPoint = .move(i)

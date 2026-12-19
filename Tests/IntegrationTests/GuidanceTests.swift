@@ -271,6 +271,11 @@ private func fixture() throws -> (Personal, SavedArea, FollowRoute) {
   let c = FreeTripCoordinator(storage: TripJournal(directory: dir))
   let live = try c.helmExercise(hold: false)
   #expect(live.active?.guidance?.target == "Turn 1")
+  #expect(
+    live.stackedInstruments.map(\.title) == [
+      "Next", "Range", "Deviation", "Speed", "Course", "ETA",
+    ])
+  #expect(live.instrumentSpeech.hasPrefix("Next Turn 1, Range"))
   #expect(live.instrumentSpeech.contains("Turn 1") && live.instrumentSpeech.contains("knots"))
   #expect(live.helm?.eta.contains(":") == true)
   #expect(live.guidanceHold == nil)

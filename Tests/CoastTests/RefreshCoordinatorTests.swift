@@ -204,3 +204,36 @@ private actor DelayedCheck {
   #expect(await queue.areas.first?.forecastRevision == nil)
   #expect(await !queue.refreshing)
 }
+
+@Test(arguments: [false, true]) func thermalRefresh(hot: Bool) async throws {
+  let wire = ReplayLink()
+  wire.path.withLock { $0 = .wifi }
+  let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+  defer { try? FileManager.default.removeItem(at: folder) }
+  let id = UUID()
+  var map = Snapshot()
+  map.area = Bounds(Point(5.9, 43.08), Point(5.98, 43.12))
+  map.revisions = ["pm/4.15.2/20261216/z12/test", "raw"]
+  map.downloaded = wire.now
+  map.request = RequestWindow(wire.now)
+  try LocalStore(directory: folder).promote(map, id: id, name: "Training", pinned: false)
+  let queue = Downloads(
+    directory: folder, now: { wire.now }, warningsEnabled: true,
+    forecastsEnabled: true, forecastTransport: { _, _, _ in wire.record("forecast") },
+    link: { wire.link })
+  try await queue.open()
+  await queue.useWarningTransport { _, _, _ in wire.record("warning") }
+  await queue.useReleaseTransport { _, _, _ in wire.record("map") }
+  await queue.setPower(low: !hot, hot: hot)
+  let path = [Point(5.92, 43.09), Point(5.95, 43.1)]
+  await queue.refreshVisible(.beforeStart, area: id, areaOnly: true, guided: path)
+  #expect(wire.log.first == "warning")
+  #expect(wire.log.contains("forecast"))
+  #expect(!wire.log.contains("map"))
+  let initial = wire.log
+  try await queue.setAutomaticRefresh(false)
+  await queue.setPower(low: false, hot: false)
+  wire.advance(86400)
+  await queue.refreshVisible(.beforeStart, area: id, areaOnly: true, guided: path)
+  #expect(wire.log == initial)
+}

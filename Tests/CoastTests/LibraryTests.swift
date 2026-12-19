@@ -241,12 +241,18 @@ private struct LibraryFixture {
   chart.features.append(Feature(id: "long", kind: "coastline", paths: [path]))
   try f.store.promote(chart, id: f.id, name: "A", pinned: false)
   let db = f.store.directory.appendingPathComponent("chart.sqlite")
-  func bytes() throws -> Int { try db.resourceValues(forKeys: [.fileSizeKey]).fileSize ?? 0 }
+  // URL resource values can cache the first size on Darwin. Stat the file
+  // independently on each side of the committed deletion.
+  func bytes() throws -> Int {
+    let attributes = try FileManager.default.attributesOfItem(atPath: db.path)
+    return try #require(attributes[.size] as? NSNumber).intValue
+  }
   let total = try bytes()
   let saved = try #require(try f.library().first)
   #expect(saved.reclaimable > 100_000)
   try f.store.remove(f.id, recoveryOnly: false, pinned: false)
-  #expect(try bytes() < total - 100_000)
+  let remaining = try bytes()
+  #expect(remaining < total - 100_000)
 }
 
 @Test func rawPlaceIndex() throws {

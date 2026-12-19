@@ -65,6 +65,8 @@
       try local.start("Punta · Exercise", points: [from, gate, to])
       try local.addReturn(reverse: true)
       if diverging { try local.change([to, Point(gate.lon, 44.402), from]) }
+      // Use the same headland for every viewport and sheet height.
+      local.plans[0].work?.landmark = Landmark(gate, home: false)
       local.plans[0].work?.draftTime = TripTiming(
         homeZone: "Europe/Rome", departure: start + Double(minute) * 60,
         knots: Geodesic(from, gate)?.nm, stay: 10800, deadline: start + 32400,

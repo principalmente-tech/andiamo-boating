@@ -14,6 +14,12 @@ class Verification(unittest.TestCase):
                 (root / (label + "-1.jpg")).write_bytes(b"")
             self.assertFalse(verify_files(root, {"images": 3}))
 
+    def test_missing_device(self):
+        from verification import validate_matrix
+        with TemporaryDirectory() as tmp:
+            expected = identity("a"*40, "b"*40, "123", "1")
+            self.assertFalse(validate_matrix(Path(tmp), expected))
+
     def test_exact_snapshot(self):
         expected = identity("a"*40, "b"*40, "123", "1")
         evidence = dict(expected, conclusion="success", suites=["CoastTests", "IntegrationTests",

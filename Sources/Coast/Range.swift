@@ -141,6 +141,11 @@ public final class HTTPTransport: Sendable, RangeTransport {
     request.setValue("identity", forHTTPHeaderField: "Accept-Encoding")
     request.setValue(query.validator, forHTTPHeaderField: "If-Match")
     let task = session.dataTask(with: request)
+    #if os(iOS)
+      if ProcessInfo.processInfo.isLowPowerModeEnabled {
+        task.priority = URLSessionTask.lowPriority
+      }
+    #endif
     try Task.checkCancellation()
     return try await withTaskCancellationHandler {
       try await withCheckedThrowingContinuation { continuation in

@@ -25,12 +25,42 @@ def accept(expected, report):
             and sorted(report.get("suites", [])) == sorted(SUITES + list(PHONES)))
 
 
-def verify_files(folder, report):
+def validate_matrix(root, expected):
+    folders = sorted(root.glob("native-*"))
+    if len(folders) != len(PHONES):
+        return False
+    combined = dict(expected, suites=[], profiles=False, images=0, conclusion="success")
+    for phone in PHONES:
+        folder = root / f"native-{phone}-{expected['sha']}-{expected['attempt']}"
+        file = folder / "report.json"
+        if not file.is_file():
+            return False
+        report = json.loads(file.read_text())
+        if (any(report.get(k) != v for k, v in expected.items())
+                or report.get("conclusion") != "success"
+                or not verify_files(folder, report, phone)):
+            return False
+        combined["images"] += report["images"]
+        combined["suites"].extend(report["suites"])
+        if phone == "current":
+            combined["profiles"] = report.get("profiles")
+    return accept(expected, combined)
+
+
+def verify_files(folder, report, phone=None):
+    if sum(p.stat().st_size for p in folder.iterdir()) > 32 * 1024**2:
+        return False
     images = list(folder.glob("*.jpg"))
     if len(images) != report.get("images") or any(p.stat().st_size == 0 for p in images):
         return False
-    required = ["inventory.txt"] + [name + ".txt" for name in SUITES + list(PHONES)]
-    for name in PHONES:
+    phones = [phone] if phone else list(PHONES)
+    suites = SUITES if "current" in phones else []
+    if sorted(report.get("suites", [])) != sorted(suites + phones):
+        return False
+    required = ["inventory.txt"] + [name + ".txt" for name in suites + phones]
+    for name in phones:
+        if report.get(name) != f"platform=iOS Simulator,name={PHONES[name]},OS=26.5":
+            return False
         counts = report.get(name + "Tests", {})
         if not counts.get("totalTestCount") or counts["totalTestCount"] != counts.get("passedTests"):
             return False
@@ -39,7 +69,7 @@ def verify_files(folder, report):
                        "Full list", "Guidance", "Detour", "Fuel", "stay-review", "alarm-return"):
             if not any(marker in scene for scene in scenes):
                 return False
-    for coast in ("Liguria", "Cyrenaica"):
+    for coast in (("Liguria", "Cyrenaica") if suites else ()):
         for suffix in (".json", "-cold.json"):
             path = folder / (coast + suffix)
             if not path.is_file():
@@ -48,6 +78,10 @@ def verify_files(folder, report):
             if metrics.get("complete") != 1 or not metrics.get("features"):
                 return False
             if suffix == "-cold.json":
+                if coast == "Liguria" and (metrics.get("divertedSections", 0) < 3 or metrics.get("divertedStops") != 1):
+                    return False
+                if coast == "Cyrenaica" and not 0 <= metrics.get("route20NMMS", -1) <= 3000:
+                    return False
                 if metrics.get("responses") != 0 or metrics.get("requests", 0) < 2:
                     return False
             elif not metrics.get("responseBytes") or not metrics.get("peakRSS"):
@@ -90,7 +124,7 @@ def diagnostic_scenes(device, build, folder, name):
         image = build / "diagnostic.jpg"
         output("sips", "-s", "format", "jpeg", "-s", "formatOptions", "80",
                str(frame), "--out", str(image))
-        if image.stat().st_size + sum(p.stat().st_size for p in folder.glob("*.jpg")) <= 89 * 1024**2:
+        if image.stat().st_size + sum(p.stat().st_size for p in folder.glob("*.jpg")) <= 29 * 1024**2:
             image.rename(folder / f"diagnostic-{name}-{title}.jpg")
         subprocess.run([*sim, "terminate", device, bundle], check=False)
 
@@ -183,7 +217,7 @@ def run():
                     continue
         lines = log.read_text(errors="replace").splitlines()
         selected = [s for s in lines if re.search(
-            r"error:|warning:|failed|passed after|Executed |skipped|Test Case |TEST |SwiftDriver |Fatal error|recorded an issue|signal |^\s*\d+\s+0x", s, re.I)]
+            r"Audit finding|Interaction count|error:|warning:|failed|passed after|Executed |skipped|Test Case |TEST |SwiftDriver |Fatal error|recorded an issue|signal |^\s*\d+\s+0x", s, re.I)]
         diagnostic = "\n".join(selected[:3000] + lines[-40:])
         diagnostic = re.sub(r"https?://\S+|\S+@\S+|/Users/[^/]+|[-+]?\d{1,3}\.\d{4,}", "[removed]", diagnostic)
         diagnostic = diagnostic.encode()[:500000].decode(errors="ignore")
@@ -204,7 +238,9 @@ def run():
 
     report["separateChecks"] = []
     failed = False
-    for suite in SUITES:
+    phone = env["PHONE"]
+    suites = SUITES if phone == "current" else []
+    for suite in suites:
         if execute(suite, ["swift", "test", "--force-resolved-versions", "--no-parallel", "-Xswiftc", "-Osize", "--filter", suite]):
             report["suites"].append(suite)
         else:
@@ -214,7 +250,7 @@ def run():
                "-onlyUsePackageVersionsFromResolvedFile", "CODE_SIGNING_ALLOWED=NO",
                "ONLY_ACTIVE_ARCH=YES", "SWIFT_ENABLE_EXPLICIT_MODULES=NO", "SWIFT_OPTIMIZATION_LEVEL=-Osize"]
     used = 0
-    for name, device in PHONES.items():
+    for name, device in [(phone, PHONES[phone])]:
         destination = f"platform=iOS Simulator,name={device},OS=26.5"
         report[name] = destination
         save()
@@ -245,10 +281,13 @@ def run():
                     continue
                 source = export / attachment["exportedFileName"]
                 image = temp / "scene.jpg"
-                output("sips", "-s", "format", "jpeg", "-s", "formatOptions", "75",
-                       str(source), "--out", image)
+                for size, quality in [(1390, 68), (1100, 60), (900, 52)]:
+                    output("sips", "-Z", str(size), "-s", "format", "jpeg", "-s", "formatOptions",
+                           str(quality), str(source), "--out", image)
+                    if image.stat().st_size <= 96000:
+                        break
                 used += image.stat().st_size
-                if used + sum(p.stat().st_size for p in folder.glob("diagnostic-*.jpg")) > 89 * 1024**2:
+                if used + sum(p.stat().st_size for p in folder.glob("diagnostic-*.jpg")) > 29 * 1024**2:
                     raise ValueError("Incomplete capture at size cap")
                 report["images"] += 1
                 title = re.sub(r"[^\w .·()-]", "_", title)
@@ -267,7 +306,7 @@ def run():
         output("xcrun", "simctl", "shutdown", device_id)
         shutil.rmtree(export)
         shutil.rmtree(result)
-    if failed or len(report["suites"]) != 5 or not report.get("profiles") or not verify_files(folder, report):
+    if failed or (suites and not report.get("profiles")) or not verify_files(folder, report, phone):
         raise SystemExit("Incomplete simulator verification")
     report["conclusion"] = "success"
     save()
@@ -279,6 +318,5 @@ if __name__ == "__main__":
     else:
         _, directory, sha, tree, run_id, attempt = sys.argv
         root = Path(directory)
-        evidence = json.loads((root / "report.json").read_text())
-        if not accept(identity(sha, tree, run_id, attempt), evidence) or not verify_files(root, evidence):
+        if not validate_matrix(root, identity(sha, tree, run_id, attempt)):
             raise SystemExit("Unverified snapshot")

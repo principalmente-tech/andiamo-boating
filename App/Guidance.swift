@@ -1,6 +1,38 @@
 import Coast
 import SwiftUI
 
+struct PinnedTurn: View {
+  let model: ChartModel
+  let colors: ChartColors
+  @Environment(\.dynamicTypeSize) private var type
+
+  var body: some View {
+    let state = model.recording.view
+    if type.isAccessibilitySize, let helm = state.helm, let section = state.active?.guidance {
+      let held = state.guidanceHold != nil
+      HStack(spacing: 8) {
+        Image(systemName: held ? "pause.circle.fill" : "diamond.fill")
+        ViewThatFits(in: .horizontal) {
+          Text(verbatim: helm.target).fixedSize()
+          Text("№ \(section.leg + 2)")
+        }
+        Spacer(minLength: 0)
+        Text(verbatim: helm.range).monospacedDigit().layoutPriority(1)
+      }
+      .font(.system(.caption2, design: .rounded, weight: .bold))
+      .padding(.horizontal, 12).padding(.vertical, 4)
+      .foregroundStyle(Color(colors.land))
+      .background(Color(held ? colors.unknown : colors.track))
+      .accessibilityElement(children: .ignore)
+      .accessibilityIdentifier("next-turn")
+      .accessibilityLabel((held ? "Reference only" : "Next") + " · " + helm.target)
+      .accessibilityValue(
+        helm.range.replacingOccurrences(of: " NM", with: " nautical miles")
+          .replacingOccurrences(of: "—", with: "Range unavailable"))
+    }
+  }
+}
+
 struct LiveInstruments: View {
   let model: ChartModel
   let colors: ChartColors
@@ -31,7 +63,8 @@ struct LiveInstruments: View {
   }
 
   var body: some View {
-    let fields = state.instrumentValues
+    let stacked = type.isAccessibilitySize || expanded
+    let fields = stacked ? state.stackedInstruments : state.instrumentValues
     Button {
       model.show(expanded ? .collapsed : .list)
     } label: {
@@ -39,8 +72,10 @@ struct LiveInstruments: View {
         if let hold = state.guidanceHold {
           Text("Reference only · " + hold).bold().foregroundStyle(Color(colors.unknown))
         }
-        if type.isAccessibilitySize || expanded {
-          ForEach(fields.indices, id: \.self) { field(fields[$0]) }
+        if stacked {
+          // The pinned strip carries target and range while the readings scroll.
+          let skip = type.isAccessibilitySize && state.helm != nil && !expanded ? 2 : 0
+          ForEach(fields.indices.dropFirst(skip), id: \.self) { field(fields[$0]) }
         } else {
           HStack(alignment: .top, spacing: 12) {
             field(fields[0])

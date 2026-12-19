@@ -22,6 +22,7 @@ struct RefreshScope: Equatable {
   let installed: [UUID: Date?]
   let link: TransferLink
   var guided: [Point]?
+  var areaOnly = false
 
   func includes(_ saved: SavedArea) -> Bool {
     guard let box = saved.chart.area else { return false }
@@ -103,7 +104,7 @@ extension Downloads {
     let scope = RefreshScope(
       trip: path, timing: row?.timing ?? path?.timing, area: area,
       installed: Dictionary(uniqueKeysWithValues: areas.map { ($0.id, $0.chart.downloaded) }),
-      link: link(), guided: guided)
+      link: link(), guided: guided, areaOnly: areaOnly)
     if scope != polling.scope {
       cancelRefresh()
     }
@@ -164,7 +165,14 @@ extension Downloads {
         messages.append(await refreshForecasts(row, area: nil, force: force))
       }
       guard !Task.isCancelled else { return }
-      if let area = scope.area {
+      if scope.guided != nil {
+        messages.append(
+          await refreshForecasts(
+            nil, area: scope.area, force: force,
+            guided: scope.guided))
+      } else if conserving && !force && !scope.areaOnly {
+        messages.append("Wider forecasts deferred · Power saving")
+      } else if let area = scope.area {
         if link() == .constrained {
           messages.append("Wider forecasts deferred · Low Data Mode")
         } else {
@@ -176,7 +184,9 @@ extension Downloads {
     if activeAreas.contains(where: {
       $0.release.supported && (force || RefreshLayer.map.due(last: $0.release.attempted, at: now()))
     }) {
-      if link() == .constrained {
+      if conserving && !force {
+        messages.append("Map check deferred · Power saving")
+      } else if link() == .constrained {
         messages.append("Map check deferred · Low Data Mode")
       } else {
         await checkReleases()

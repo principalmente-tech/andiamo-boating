@@ -300,7 +300,13 @@ extension AndiamoUITests {
       let reading = XCTNSPredicateExpectation(predicate: loaded, object: out)
       XCTAssertEqual(XCTWaiter.wait(for: [reading], timeout: 15), .completed)
       XCTAssertTrue(out.label.contains("1.1 m"))
+      let summary = app.staticTexts["return-seas"]
+      XCTAssertTrue(summary.waitForExistence(timeout: 10))
+      XCTAssertTrue(summary.label.contains("1.1 m"))
+      XCTAssertEqual(summary.label.contains("NM along"), separated)
       if !separated {
+        XCTAssertTrue(summary.label.contains("17:00"))
+        XCTAssertTrue(app.staticTexts["return-margin"].label.contains("+120"))
         XCTAssertTrue(home.label.contains("following seas"))
         XCTAssertTrue(home.label.contains("17:00"))
         app.buttons["Next departure"].tap()
@@ -308,6 +314,8 @@ extension AndiamoUITests {
           predicate: NSPredicate(format: "label CONTAINS %@", "17:30"), object: home)
         XCTAssertEqual(XCTWaiter.wait(for: [changed], timeout: 15), .completed)
         XCTAssertTrue(app.staticTexts["planned-block"].exists)
+        XCTAssertTrue(summary.label.contains("17:30"))
+        XCTAssertTrue(app.staticTexts["return-margin"].label.contains("+90"))
       }
       let image = XCTAttachment(screenshot: app.screenshot())
       image.name = separated ? "Independent return" : "Later blocked crossing"
@@ -330,8 +338,8 @@ extension AndiamoUITests {
         func tap(_ id: String, minimum: CGFloat = 44) {
           let button = app.buttons[id]
           XCTAssertTrue(button.waitForExistence(timeout: 15))
-          XCTAssertGreaterThanOrEqual(button.frame.height, minimum)
-          XCTAssertGreaterThanOrEqual(button.frame.width, minimum)
+          XCTAssertGreaterThanOrEqual(button.frame.height, minimum, id)
+          XCTAssertGreaterThanOrEqual(button.frame.width, minimum, id)
           button.tap()
         }
         tap("planned-changes")
@@ -408,7 +416,18 @@ extension AndiamoUITests {
           let before = chart.label
           let row = app.buttons["bay-row-bay-a"]
           let sheet = app.scrollViews.firstMatch
-          for _ in 0..<40 where !row.isHittable { sheet.swipeUp() }
+          let jump = app.buttons["bay-results"]
+          XCTAssertTrue(jump.waitForExistence(timeout: 10))
+          jump.tap()
+          var scrolls = 0
+          for _ in 0..<32 where !row.isHittable {
+            let start = sheet.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.62))
+            let end = sheet.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.18))
+            start.press(
+              forDuration: 0.05, thenDragTo: end, withVelocity: .slow, thenHoldForDuration: 0.15)
+            scrolls += 1
+          }
+          print("Interaction count", mode, size, level, "to bay row, one jump, scrolls", scrolls)
           XCTAssertTrue(row.isHittable)
           row.tap()
           XCTAssertTrue(app.buttons["bay-cancel"].waitForExistence(timeout: 5))
@@ -526,6 +545,21 @@ extension AndiamoUITests {
       let strip = app.buttons["mob-reference"]
       XCTAssertTrue(strip.waitForExistence(timeout: 5))
       XCTAssertTrue(strip.label.contains("1 open"))
+      if scene.contains("--mob-load") {
+        let feedback = app.staticTexts["frame-metrics"]
+        let ready = XCTNSPredicateExpectation(
+          predicate: NSPredicate(format: "label MATCHES %@", "[0-9]+ [0-9]+ [0-9]+ [0-9]+"),
+          object: feedback)
+        XCTAssertEqual(XCTWaiter.wait(for: [ready], timeout: 10), .completed)
+        let readings = feedback.label.split(separator: " ").compactMap { Int($0) }
+        print("Interaction count frame metrics ms MOB fix slowestFrame durable", readings)
+        XCTAssertEqual(readings.count, 4)
+        if readings.count == 4 {
+          XCTAssertLessThanOrEqual(readings[0], 250)
+          XCTAssertLessThanOrEqual(readings[1], 1000)
+          XCTAssertGreaterThanOrEqual(readings[3], 350)
+        }
+      }
       if scene.contains("waiting") {
         XCTAssertTrue(strip.label.contains("Position unavailable"))
         XCTAssertEqual(chart.label, before)
@@ -645,7 +679,13 @@ extension AndiamoUITests {
     image.name = name
     image.lifetime = .keepAlways
     add(image)
-    try app.performAccessibilityAudit()
+    try app.performAccessibilityAudit { issue in
+      let element = issue.element
+      print(
+        "Audit finding", name, issue.compactDescription, element?.identifier ?? "",
+        element?.elementType.rawValue ?? 0, element?.frame ?? .zero)
+      return false
+    }
   }
 
   @MainActor
@@ -790,6 +830,42 @@ extension AndiamoUITests {
       try auditDecision(app, "\(scene) · \(mode) · \(size) · \(level)")
       mob.tap()
       XCTAssertTrue(app.buttons["mob-reference"].waitForExistence(timeout: 5))
+    }
+  }
+}
+
+extension AndiamoUITests {
+  @MainActor
+  func testAppearanceKeepsOpeningChart() {
+    XCUIDevice.shared.orientation = .portrait
+    let app = XCUIApplication()
+    app.launch()
+    defer { app.terminate() }
+    XCTAssertTrue(app.buttons["start-free-trip"].waitForExistence(timeout: 15))
+    for key in ["search-stops", "Plan", "start-free-trip"] {
+      let button = app.buttons[key]
+      XCTAssertTrue(button.isHittable, key)
+      XCTAssertGreaterThanOrEqual(button.frame.height, 56, key)
+      XCTAssertGreaterThanOrEqual(button.frame.width, 56, key)
+    }
+    let canvas = app.descendants(matching: .any)["chart-canvas"]
+    let initial = canvas.label
+    let frame = canvas.frame
+    let control = app.buttons["appearance"]
+    for choice in ["Day", "Night", "System"] {
+      XCTAssertTrue(control.isHittable)
+      control.tap()
+      let option = app.buttons[choice]
+      XCTAssertTrue(option.waitForExistence(timeout: 5))
+      option.tap()
+      XCTAssertEqual(control.value as? String, choice)
+      XCTAssertTrue(app.buttons["Collapsed"].isSelected)
+      XCTAssertEqual(canvas.label, initial)
+      XCTAssertEqual(canvas.frame, frame)
+      let image = XCTAttachment(screenshot: app.screenshot())
+      image.name = "Opening chart · " + choice
+      image.lifetime = .keepAlways
+      add(image)
     }
   }
 }

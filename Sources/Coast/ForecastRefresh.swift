@@ -83,32 +83,39 @@ extension Downloads {
     return packet
   }
 
-  public func refreshForecasts(_ row: DeparturePreview?, area: UUID?, force: Bool = false) async
+  public func refreshForecasts(
+    _ row: DeparturePreview?, area: UUID?, force: Bool = false, guided: [Point]? = nil
+  ) async
     -> String
   {
     guard opened, forecastsEnabled, link() != .offline else { return "Forecast check deferred" }
     let clock = now()
     var marks = [SeaMark]()
-    if let row {
-      for path in [row.version.out, row.version.back] {
-        let track = SeaTrack(path, start: nil, knots: nil)
-        guard let samples = try? track.marks() else { return "Forecast coverage incomplete" }
-        marks += samples
-      }
+    let underway = guided != nil
+    let paths = guided.map { [$0] } ?? row.map { [$0.version.out, $0.version.back] } ?? []
+    for path in paths {
+      let track = SeaTrack(path, start: nil, knots: nil)
+      guard let samples = try? track.marks() else { return "Forecast coverage incomplete" }
+      marks += samples
     }
     var successes = 0
     var gaps = Set<String>()
     var planned = false
-    for saved in areas where row != nil || saved.id == area {
+    for saved in areas where row != nil || guided != nil || saved.id == area {
       guard let box = saved.chart.area else { continue }
       let chosen = saved.forecastWindow ?? saved.chart.request ?? RequestWindow(clock)
       var window = chosen
       var cells = Set<Point>()
-      if let row {
+      if row != nil || underway {
         for mark in marks where saved.chart.hasDetail(at: mark.point) {
           cells.insert(MeteoBatch.cell(mark.point))
         }
-        guard !cells.isEmpty, let start = row.timing.departure else { continue }
+        guard !cells.isEmpty else { continue }
+      }
+      if underway {
+        window = RequestWindow(clock)
+      } else if let row {
+        guard let start = row.timing.departure else { continue }
         // All cells use the same UTC dates, including the hypothetical return.
         let end =
           [row.schedule.arrival, row.schedule.leave, row.schedule.home, row.timing.deadline]
@@ -144,7 +151,7 @@ extension Downloads {
         {
           continue
         }
-        let small = row != nil && batch.estimate <= 128_000
+        let small = (row != nil || underway) && batch.estimate <= 128_000
         if link() == .offline || (link() == .constrained && !small) {
           gaps.insert("Forecast check deferred · Limited connection")
           continue

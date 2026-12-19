@@ -36,11 +36,15 @@ private actor Trace {
   var starts = [Double]()
   var running = 0
   var peak = 0
+  private var held: Bool
+  init(held: Bool = false) { self.held = held }
+  func release() { held = false }
   func display(_ cells: [Bounds]) async throws -> Layer {
     starts.append(cells[0].west)
     running += 1
     peak = max(peak, running)
     defer { running -= 1 }
+    while held { try await Task.sleep(for: .milliseconds(10)) }
     try await Task.sleep(for: .milliseconds(45))
     return Layer(revision: "chart", features: [], covered: cells)
   }
@@ -59,7 +63,7 @@ private let partial: ChartEngine.Extractor = { cells, _, _ in
 @Test func packQueue() async throws {
   let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
   defer { try? FileManager.default.removeItem(at: root) }
-  let trace = Trace()
+  let trace = Trace(held: true)
   let queue = Downloads(
     directory: root, display: { cells, _, _ in try await trace.display(cells) }, original: complete)
   try await queue.open()
@@ -67,6 +71,7 @@ private let partial: ChartEngine.Extractor = { cells, _, _ in
   let second = try await queue.enqueue(
     Bounds(Point(10, 40), Point(10.2, 40.1)), window: RequestWindow(now))
   try await queue.pause(second)
+  await trace.release()
   try await queue.wait()
   #expect(await trace.starts == [9])
   let saved = try #require(await queue.areas.first)
@@ -211,7 +216,7 @@ private let partial: ChartEngine.Extractor = { cells, _, _ in
 @Test func packLateCancellation() async throws {
   let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
   defer { try? FileManager.default.removeItem(at: root) }
-  let trace = Trace()
+  let trace = Trace(held: true)
   let queue = Downloads(
     directory: root,
     display: { cells, _, _ in
@@ -337,4 +342,36 @@ private let partial: ChartEngine.Extractor = { cells, _, _ in
   #expect(layer.issue == nil && layer.valid == wind.valid)
   #expect(layer.gaps == wind.gaps && layer.failure == .offline)
   #expect(layer.missingFields == ["Gust"] && layer.missing(window).count == 2)
+}
+
+@Test func thermalCheckpoint() async throws {
+  let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+  defer { try? FileManager.default.removeItem(at: root) }
+  let trace = Trace(held: true)
+  let queue = Downloads(
+    directory: root, display: { cells, _, _ in try await trace.display(cells) }, original: complete)
+  try await queue.open()
+  await queue.setPower(low: true, hot: false)
+  #expect(await queue.bulkPriority == .background)
+  let first = try await queue.enqueue(box, window: RequestWindow(now))
+  let second = try await queue.enqueue(box, window: RequestWindow(now))
+  for _ in 0..<1000 where await trace.running == 0 {
+    try await Task.sleep(for: .milliseconds(10))
+  }
+  #expect(await trace.running == 1)
+  await queue.setPower(low: true, hot: true)
+  await trace.release()
+  let third = try await queue.enqueue(box, window: RequestWindow(now))
+  try await queue.resume(second)
+  try await queue.wait()
+  #expect(await trace.starts == [9])
+  #expect(await queue.jobs.allSatisfy { $0.state == .paused && $0.message.contains("cool") })
+  await queue.setPower(low: true, hot: false)
+  try await queue.wait()
+  #expect(await queue.areas.isEmpty)
+  try await queue.resume(first)
+  try await queue.wait()
+  #expect(await queue.areas.first?.chart.request?.attempt == first)
+  #expect(await queue.jobs.map(\.id) == [second, third])
+  #expect(await queue.jobs.allSatisfy { $0.state == .paused })
 }

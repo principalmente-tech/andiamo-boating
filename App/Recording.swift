@@ -100,7 +100,22 @@ final class Recording: NSObject, @preconcurrency CLLocationManagerDelegate {
   var showingIncident: Bool { view.mobExpanded || (reviewFailed && !view.unsavedMOB.isEmpty) }
   var selected: UUID?
 
+  #if DEBUG && targetEnvironment(simulator)
+    @ObservationIgnored var feedbackStart: CFTimeInterval?
+    @ObservationIgnored var fixStart: CFTimeInterval?
+
+    func loadFix() {
+      guard ready, view.active != nil, fixStart == nil else { return }
+      fixStart = CACurrentMediaTime()
+      let fix = TripFix(point: Point(8.923, 44.406), time: Date(), error: 3)
+      send(.fix(view.ticket, fix))
+    }
+  #endif
+
   func markIncident() {
+    #if DEBUG && targetEnvironment(simulator)
+      if model?.incidentLoad != nil { feedbackStart = CACurrentMediaTime() }
+    #endif
     let now = Date()
     let id = UUID()
     queued.insert(id)
@@ -178,15 +193,22 @@ final class Recording: NSObject, @preconcurrency CLLocationManagerDelegate {
   }
 
   func phase(_ phase: ScenePhase) {
+    #if DEBUG
+      // Each exercise initializes its own foreground and authorization. Do not
+      // replay SwiftUI's initial inactive phase against an already moving boat.
+      let arguments = ProcessInfo.processInfo.arguments
+      if arguments.contains("--guided") || arguments.contains("--mob") {
+        guard ready else { return }
+        if phase == .active {
+          visible = true
+          send(.foreground(.precise))
+          return
+        }
+      }
+    #endif
     if phase == .active {
       visible = true
       prompting = false
-      #if DEBUG
-        if ProcessInfo.processInfo.arguments.contains("--mob") {
-          if ready { send(.foreground(.precise)) }
-          return
-        }
-      #endif
       send(.foreground(access))
     } else if phase == .inactive && prompting {
       visible = false
@@ -459,20 +481,18 @@ struct TripStrip: View {
       Button("Cancel") { recorder.send(.cancel) }.buttonStyle(critical)
     default:
       if state.neverStarted { Text("Recording never began. Home wasn’t saved.").bold() }
-      layout {
-        Button {
-          model.enter(.chart)
-          recorder.send(.start(recorder.access))
-        } label: {
-          Label(state.neverStarted ? "Start again" : "Start free trip", systemImage: "play.fill")
-            .frame(maxWidth: .infinity)
-        }.buttonStyle(critical).accessibilityIdentifier("start-free-trip")
-        Button("Trips") {
-          model.enter(.log)
-          model.show(.list)
-        }
-      }
+      Button {
+        model.enter(.chart)
+        recorder.send(.start(recorder.access))
+      } label: {
+        Label(state.neverStarted ? "Start again" : "Start free trip", systemImage: "play.fill")
+          .frame(maxWidth: .infinity)
+      }.buttonStyle(critical).accessibilityIdentifier("start-free-trip")
       Text("Locking or leaving stops recording and monitoring.").font(.subheadline)
+      Button("Trips") {
+        model.enter(.log)
+        model.show(.list)
+      }
       if let live = state.live { reading(live, "Located") }
       PassageControls(model: model, colors: colors, projection: projection)
     }
@@ -750,6 +770,9 @@ struct TripLibrary: View {
         await self?.publish(initial)
         for await (action, time) in events {
           guard let self else { break }
+          if case .mob = action, ProcessInfo.processInfo.arguments.contains("--mob-load") {
+            try? await Task.sleep(for: .milliseconds(350))
+          }
           let snapshot = coordinator.send(action, at: time)
           if case .mob(let id, _) = action { await self.acknowledge(id) }
           await self.publish(snapshot)
@@ -849,13 +872,21 @@ struct MOBButton: View {
     Button {
       recorder.markIncident()
     } label: {
-      VStack(spacing: 1) {
+      ViewThatFits {
+        VStack(spacing: 1) {
+          if recorder.queued.isEmpty {
+            Image(systemName: "lifepreserver.fill").font(.title2)
+          } else {
+            Text("Saving…").font(.subheadline.bold()).accessibilityIdentifier("mob-feedback")
+          }
+          Text("MOB").font(.body.bold())
+        }.fixedSize()
         if recorder.queued.isEmpty {
-          Image(systemName: "lifepreserver.fill").font(.title2)
+          Text("MOB").font(.title.bold()).lineLimit(1).minimumScaleFactor(0.4)
         } else {
-          Text("Saving…").font(.subheadline.bold()).accessibilityIdentifier("mob-feedback")
+          Text("Saving…").font(.headline).lineLimit(1).minimumScaleFactor(0.35)
+            .accessibilityIdentifier("mob-feedback")
         }
-        Text("MOB").font(.body.bold())
       }
       .frame(width: 84, height: 56)
       .foregroundStyle(Color(colors.land))
@@ -868,6 +899,7 @@ struct MOBButton: View {
     .buttonStyle(.plain)
     .accessibilityIdentifier("mob")
     .accessibilityLabel("MOB")
+    .accessibilityValue(recorder.queued.isEmpty ? "Ready" : "Saving")
     .accessibilityHint("Save a local man overboard reference. Sends no distress message.")
     .accessibilitySortPriority(ReadingPriority.mob)
   }
@@ -1008,3 +1040,71 @@ struct MOBPanel: View {
     .id([state.unsavedMOB.last?.id, state.openMarks.last?.id, state.selectedMOB?.id])
   }
 }
+
+#if DEBUG && targetEnvironment(simulator)
+  /// Bound presentation by the first completed display interval after a SwiftUI update.
+  @MainActor @Observable private final class FrameClock: NSObject {
+    @ObservationIgnored private var link: CADisplayLink?
+    @ObservationIgnored private var pending: [String: (CFTimeInterval, CFTimeInterval)] = [:]
+    @ObservationIgnored private var previous: CFTimeInterval?
+    @ObservationIgnored private var slowest = 0
+    private var values = [String: Int]()
+
+    func start() {
+      guard link == nil else { return }
+      let display = CADisplayLink(target: self, selector: #selector(frame(_:)))
+      display.add(to: .main, forMode: .common)
+      link = display
+    }
+
+    func stop() {
+      link?.invalidate()
+      link = nil
+    }
+
+    func mark(_ name: String, since start: CFTimeInterval?) {
+      guard let start, pending[name] == nil, values[name] == nil else { return }
+      pending[name] = (start, CACurrentMediaTime())
+    }
+
+    @objc private func frame(_ display: CADisplayLink) {
+      let time = display.timestamp
+      if let previous { slowest = max(slowest, Int(ceil((time - previous) * 1000))) }
+      previous = time
+      for (name, pair) in pending where time > pair.1 {
+        values[name] = Int(ceil((time - pair.0) * 1000))
+        pending.removeValue(forKey: name)
+      }
+      if values.count == 3 {
+        values["slowest"] = slowest
+        stop()
+      }
+    }
+
+    var label: String {
+      ["mob", "fix", "slowest", "saved"].map { String(values[$0] ?? -1) }.joined(separator: " ")
+    }
+  }
+
+  struct LoadIntervals: View {
+    let recorder: Recording
+    @State private var clock = FrameClock()
+
+    var body: some View {
+      Text(clock.label).font(.caption.monospacedDigit()).accessibilityIdentifier("frame-metrics")
+        .onAppear { clock.start() }
+        .onDisappear { clock.stop() }
+        .onChange(of: recorder.queued.isEmpty) { _, empty in
+          if !empty { clock.mark("mob", since: recorder.feedbackStart) }
+        }
+        .onChange(of: recorder.view.selectedMOB?.id) { _, mark in
+          if mark != nil { clock.mark("saved", since: recorder.feedbackStart) }
+        }
+        .onChange(of: recorder.view.live?.time, initial: true) {
+          if recorder.view.live?.point == Point(8.923, 44.406) {
+            clock.mark("fix", since: recorder.fixStart)
+          }
+        }
+    }
+  }
+#endif

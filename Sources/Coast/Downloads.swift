@@ -98,6 +98,10 @@ public actor Downloads {
   var warningReadFailed = false
   var manualWarnings = [UUID: Task<Void, Never>]()
   var warningTransport: WarningTransport = warningGET
+  private(set) var hot = false
+  private(set) var lowPower = false
+  var conserving: Bool { hot || lowPower }
+  var bulkPriority: TaskPriority { lowPower ? .background : .utility }
   var running: Task<Void, Never>?
   var active: UUID?
   private var pieces: Pieces?
@@ -461,7 +465,33 @@ public actor Downloads {
       forecast: forecast)
   }
 
-  func commit(_ next: [Download]) throws {
+  public func setPower(low: Bool, hot: Bool) {
+    guard self.hot != hot || lowPower != low else { return }
+    let wasConserving = conserving
+    self.hot = hot
+    lowPower = low
+    if wasConserving != conserving && !polling.manual { cancelRefresh() }
+    guard hot, opened else { return }
+    running?.cancel()
+    // Stop the in-memory queue even if persisting the pause fails. Recovery
+    // also requires a tap for any job that was active at process death.
+    jobs = holdingBulk(jobs)
+    do { try journal.write(jobs) } catch { notice = CoastError.storage.rawValue }
+  }
+
+  private func holdingBulk(_ pending: [Download]) -> [Download] {
+    guard hot else { return pending }
+    var held = pending
+    for i in held.indices where [.queued, .running, .verifying].contains(held[i].state) {
+      held[i].state = .paused
+      held[i].mobile = false
+      held[i].message = "Paused for heat. Resume after the phone cools."
+    }
+    return held
+  }
+
+  func commit(_ pending: [Download]) throws {
+    let next = holdingBulk(pending)
     try journal.write(next)
     jobs = next
   }
@@ -496,6 +526,7 @@ public actor Downloads {
     try commit(next)
   }
   public func resume(_ id: UUID, approve: Bool = false, mobile: Bool = false) throws {
+    guard !hot else { return }
     var next = jobs
     let i = try index(id)
     let job = next[i]
@@ -515,6 +546,7 @@ public actor Downloads {
     pump()
   }
   public func restart(_ id: UUID) throws {
+    guard !hot else { return }
     let job = jobs[try index(id)]
     guard job.state == .restart else { throw CoastError.invalid }
     if job.forecastsOnly {
@@ -549,10 +581,10 @@ public actor Downloads {
     if notice != nil { throw CoastError.storage }
   }
   func pump() {
-    guard running == nil else { return }
+    guard !hot, running == nil else { return }
     guard let job = jobs.first(where: { $0.state == .queued }) else { return }
     active = job.id
-    running = Task { await self.run(job) }
+    running = Task(priority: bulkPriority) { await self.run(job) }
   }
 
   private func record(_ id: UUID, layer: Layer, display: Bool) throws {
@@ -760,6 +792,7 @@ public actor Downloads {
           jobs[try index(id)].forecast?.failure = failure(error).1
         }
       }
+      try Task.checkCancellation()
       let k = try index(id)
       if job.replacement && !chart.holes.isEmpty {
         jobs[k].state = .partial

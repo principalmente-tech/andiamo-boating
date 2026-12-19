@@ -15,11 +15,27 @@ struct InstrumentStrip: View {
   @State private var renaming: UUID?
   @State private var name = ""
   @State private var confirm = false
+  @State private var choosingAppearance = false
+
+  private var idleChart: Bool {
+    model.tool == .chart && !model.showingStops && !model.comparingBays && !model.exploring
+      && model.tide == nil && model.inspection == nil && !model.expanded
+      && !model.selection.editing && !model.library && model.overlap == nil
+      && model.selection.matches.isEmpty && model.recording.selected == nil
+      && model.recording.view.status == .idle && model.recording.view.offer == nil
+      && (chart.selected == nil || model.strip.position == .collapsed)
+  }
+
   var body: some View {
     ScrollViewReader { reader in
       ScrollView {
         VStack(alignment: .leading, spacing: 8) {
-          if model.recording.ready && !model.showingStops && !model.comparingBays
+          if idleChart {
+            handle
+            planningActions
+          }
+          if model.recording.ready && (model.tool != .new || model.recording.view.status != .idle)
+            && !model.showingStops && !model.comparingBays
             && !model.exploring && model.tide == nil && model.inspection == nil && !model.expanded
             && !model.selection.editing && model.overlap == nil
             && ((!model.library && model.tool != .log) || model.recording.selected != nil)
@@ -27,7 +43,15 @@ struct InstrumentStrip: View {
             TripStrip(
               model: model, recorder: model.recording, colors: colors, projection: projection)
           }
-          handle
+          if let state = model.bays, model.comparingBays, state.preview == nil,
+            let first = [BayGroup.matches, .pending, .unknown].compactMap({
+              state.panel.rows($0).first
+            }).first
+          {
+            Button("Show local results") { reader.scrollTo(first.id, anchor: .top) }
+              .accessibilityIdentifier("bay-results")
+          }
+          if !idleChart { handle }
           if model.comparingBays, let state = model.bays {
             if let offer = model.recording.view.offer, offer.detour != nil {
               FollowReview(model: model, offer: offer, colors: colors, projection: projection).id(
@@ -39,17 +63,14 @@ struct InstrumentStrip: View {
               )
             }
             movement
-            appearanceControl
           } else if model.showingStops, let panel = model.stopPanel {
             StopSheet(
               model: model, panel: panel, finder: model.finder, projection: projection,
               colors: colors)
             movement
-            appearanceControl
           } else if model.exploring {
             SeabedSheet(model: model, projection: projection, colors: colors)
             movement
-            appearanceControl
           } else if let tide = model.tide {
             TideSheet(model: model, panel: tide, colors: colors)
           } else {
@@ -97,11 +118,7 @@ struct InstrumentStrip: View {
             if model.inspection == nil && !model.selection.editing && !model.library {
               if !model.expanded && model.overlap == nil && !model.exploring && model.tool == .chart
               {
-                Button {
-                  model.openSearch(projection)
-                } label: {
-                  Label("Search", systemImage: "magnifyingglass").frame(maxWidth: .infinity)
-                }.accessibilityIdentifier("search-stops")
+                if !idleChart { planningActions }
                 PlotSheet(model: model, projection: projection, colors: colors)
                 DisclosureGroup("Layers") {
                   ForEach(ChartLayer.allCases, id: \.self) { layer in
@@ -167,7 +184,6 @@ struct InstrumentStrip: View {
               }
               Button("Zoom to latest saved area") { model.fit(projection) }
             }
-            appearanceControl
             if model.strip.position == .list && !model.selection.editing && model.inspection == nil
               && model.selection.matches.isEmpty
             {
@@ -261,12 +277,32 @@ struct InstrumentStrip: View {
     }
   }
 
-  private var handle: some View {
+  private var planningActions: some View {
+    let layout =
+      size.isAccessibilitySize
+      ? AnyLayout(VStackLayout(spacing: 8)) : AnyLayout(HStackLayout(spacing: 8))
+    return layout {
+      Button {
+        model.openSearch(projection)
+      } label: {
+        Label("Search", systemImage: "magnifyingglass").frame(maxWidth: .infinity, minHeight: 56)
+      }.accessibilityIdentifier("search-stops")
+      Button {
+        model.begin([])
+      } label: {
+        Label("Plan", systemImage: "point.topleft.down.to.point.bottomright.curvepath")
+          .frame(maxWidth: .infinity, minHeight: 56)
+      }.disabled(!model.libraryReady || model.savingReview)
+    }
+    .buttonStyle(InstrumentButton(colors: colors))
+  }
+
+  @ViewBuilder private var handle: some View {
     let layout =
       size.isAccessibilitySize
       ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8))
       : AnyLayout(HStackLayout(spacing: 8))
-    return layout {
+    layout {
       if model.exploring {
         Button("Back") { model.leaveExplore() }
           .buttonStyle(InstrumentButton(colors: colors, critical: true))
@@ -360,7 +396,24 @@ struct InstrumentStrip: View {
           .accessibilityAddTraits(model.strip.position == level ? .isSelected : [])
           .buttonStyle(InstrumentButton(colors: colors, critical: model.strip.position == level))
         }
-      }.dynamicTypeSize(...DynamicTypeSize.xxxLarge)
+        appearanceControl
+      }
+    }
+    if choosingAppearance {
+      layout {
+        ForEach(Appearance.allCases, id: \.self) { option in
+          Button {
+            selectAppearance(option)
+          } label: {
+            HStack(spacing: 4) {
+              if appearance == option { Image(systemName: "checkmark") }
+              Text(option.rawValue)
+            }.frame(maxWidth: .infinity)
+          }
+          .accessibilityLabel(option.rawValue)
+          .accessibilityAddTraits(appearance == option ? .isSelected : [])
+        }
+      }
     }
   }
 
@@ -380,51 +433,54 @@ struct InstrumentStrip: View {
   private var movement: some View {
     let directions = ChartDirection.allCases
     let symbols = ["arrow.left", "arrow.up", "arrow.down", "arrow.right"]
-    return LazyVGrid(columns: [GridItem(.adaptive(minimum: 44), spacing: 8)], spacing: 8) {
-      ForEach(Array(directions.enumerated()), id: \.offset) { index, direction in
-        Button {
-          model.pan(projection.move(direction))
-        } label: {
-          Image(systemName: symbols[index]).rotationEffect(.degrees(-projection.rotation))
+    return Grid(horizontalSpacing: 8, verticalSpacing: 8) {
+      GridRow {
+        ForEach(Array(directions.enumerated()), id: \.offset) { index, direction in
+          Button {
+            model.pan(projection.move(direction))
+          } label: {
+            Image(systemName: symbols[index]).rotationEffect(.degrees(-projection.rotation))
+          }
+          .accessibilityLabel("Move crosshair \(direction.rawValue)")
+          .accessibilityIdentifier(direction.rawValue)
         }
-        .accessibilityLabel("Move crosshair \(direction.rawValue)")
-        .accessibilityIdentifier(direction.rawValue)
       }
-      Button {
-        model.zoom(projection.zoom(by: 0.5))
-      } label: {
-        Image(systemName: "minus")
-      }
-      .accessibilityLabel("Zoom out")
-      Button {
-        model.zoom(projection.zoom(by: 2))
-      } label: {
-        Image(systemName: "plus")
-      }
-      .accessibilityLabel("Zoom in")
-      Button {
-        if model.inspection != nil {
-          model.frameNotice(projection, from: model.strip.position)
-        } else {
-          model.recenter()
-        }
-      } label: {
-        Image(systemName: "viewfinder")
-      }
-      .accessibilityLabel(model.inspection == nil ? "Recenter" : "Frame warning")
-      .disabled(model.inspection != nil && !model.canFrameWarning)
-      if model.recording.ready && model.tool != .log && !model.library && !model.selection.editing
-        && model.recording.view.controls.contains(.locate)
-        && model.recording.selected == nil && !model.exploring && model.inspection == nil
-      {
+      GridRow {
         Button {
-          model.recording.send(.locate(model.recording.access))
+          model.zoom(projection.zoom(by: 0.5))
         } label: {
-          Image(systemName: "location")
-        }.accessibilityLabel("Locate").accessibilityIdentifier("locate")
+          Image(systemName: "minus")
+        }
+        .accessibilityLabel("Zoom out")
+        Button {
+          model.zoom(projection.zoom(by: 2))
+        } label: {
+          Image(systemName: "plus")
+        }
+        .accessibilityLabel("Zoom in")
+        Button {
+          if model.inspection != nil {
+            model.frameNotice(projection, from: model.strip.position)
+          } else {
+            model.recenter()
+          }
+        } label: {
+          Image(systemName: "viewfinder")
+        }
+        .accessibilityLabel(model.inspection == nil ? "Recenter" : "Frame warning")
+        .disabled(model.inspection != nil && !model.canFrameWarning)
+        if model.recording.ready && model.tool != .log && !model.library && !model.selection.editing
+          && model.recording.view.controls.contains(.locate)
+          && model.recording.selected == nil && !model.exploring && model.inspection == nil
+        {
+          Button {
+            model.recording.send(.locate(model.recording.access))
+          } label: {
+            Image(systemName: "location")
+          }.accessibilityLabel("Locate").accessibilityIdentifier("locate")
+        }
       }
     }
-    .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
     .accessibilitySortPriority(ReadingPriority.instrument)
   }
 
@@ -498,6 +554,9 @@ struct InstrumentStrip: View {
       Text(
         "Transfer totals include public chart blocks, places, seabed, tides, warnings and forecasts. Downloading reveals the general area and your network address."
       ).font(.subheadline)
+      if model.cooling {
+        Label("Wait for the phone to cool before downloading.", systemImage: "thermometer.high")
+      }
       if model.link == .offline {
         Text("Offline. Connect to download this area.")
       }
@@ -531,7 +590,7 @@ struct InstrumentStrip: View {
   }
 
   private var canStart: Bool {
-    model.ready && chart.canDownload && model.window.valid
+    model.ready && !model.cooling && chart.canDownload && model.window.valid
       && (model.sample || model.estimate != nil)
   }
 
@@ -839,30 +898,34 @@ struct InstrumentStrip: View {
       .subheadline)
     if !job.message.isEmpty { Text(job.message).accessibilityIdentifier("transfer-state") }
     if let date = job.stats.retryAfter { Text("Retry after " + date.chartTime) }
-    switch job.state {
-    case .queued, .running, .verifying:
-      Button("Pause") { model.perform { try await $0.pause(id) } }
-        .buttonStyle(InstrumentButton(colors: colors, critical: true))
-    case .approval:
-      Button("Approve total " + bytes(job.revised)) {
-        model.perform { try await $0.resume(id, approve: true) }
-      }
-    case .restart:
-      costPreview(job.estimate)
-      Button("Restart download") { model.perform { try await $0.restart(id) } }
-    case .mobile:
-      Button("Continue this download on mobile") {
-        model.perform { try await $0.resume(id, mobile: true) }
-      }
-      Button("Resume on Wi-Fi") { model.perform { try await $0.resume(id) } }
-    default:
-      if job.state == .partial {
-        Button("Save verified sections separately") {
-          model.perform { try await $0.saveSeparately(id) }
+    if model.cooling {
+      Label("Downloads paused while the phone cools.", systemImage: "thermometer.high")
+    } else {
+      switch job.state {
+      case .queued, .running, .verifying:
+        Button("Pause") { model.perform { try await $0.pause(id) } }
+          .buttonStyle(InstrumentButton(colors: colors, critical: true))
+      case .approval:
+        Button("Approve total " + bytes(job.revised)) {
+          model.perform { try await $0.resume(id, approve: true) }
         }
-      }
-      Button(job.state == .paused ? "Resume" : "Retry") {
-        model.perform { try await $0.resume(id) }
+      case .restart:
+        costPreview(job.estimate)
+        Button("Restart download") { model.perform { try await $0.restart(id) } }
+      case .mobile:
+        Button("Continue this download on mobile") {
+          model.perform { try await $0.resume(id, mobile: true) }
+        }
+        Button("Resume on Wi-Fi") { model.perform { try await $0.resume(id) } }
+      default:
+        if job.state == .partial {
+          Button("Save verified sections separately") {
+            model.perform { try await $0.saveSeparately(id) }
+          }
+        }
+        Button(job.state == .paused ? "Resume" : "Retry") {
+          model.perform { try await $0.resume(id) }
+        }
       }
     }
     Button("Discard unfinished download") { model.perform { try await $0.discard(id) } }
@@ -968,26 +1031,25 @@ struct InstrumentStrip: View {
     .accessibilitySortPriority(ReadingPriority.nearby)
   }
 
-  @ViewBuilder private var appearanceControl: some View {
-    if model.recording.view.canMOB {
-      ForEach(Appearance.allCases, id: \.self) { option in
-        Button(option.rawValue + (appearance == option ? " · Selected" : "")) {
-          appearance = option
-        }
-      }
-    } else {
-      appearancePicker
-    }
+  private func selectAppearance(_ option: Appearance) {
+    appearance = option
+    choosingAppearance = false
   }
-  private var appearancePicker: some View {
-    Picker("Appearance", selection: $appearance) {
+
+  private var appearanceControl: some View {
+    Button {
+      choosingAppearance.toggle()
+    } label: {
+      Image(systemName: "circle.lefthalf.filled")
+    }
+    .accessibilityIdentifier("appearance")
+    .accessibilityLabel("Appearance")
+    .accessibilityValue(appearance.rawValue)
+    .accessibilityActions {
       ForEach(Appearance.allCases, id: \.self) { option in
-        Text(option.rawValue).tag(option)
+        Button(option.rawValue) { selectAppearance(option) }
       }
     }
-    .pickerStyle(.menu)
-    .frame(minHeight: 44)
-    .accessibilityIdentifier("appearance")
   }
 }
 

@@ -40,6 +40,9 @@ struct DepartureSheet: View {
         ProgressView("Finding local clocks…")
       } else {
 
+        if model.stretch == nil, let row = panel.current {
+          summary(row)
+        }
         steps
         if model.stretch == nil && model.strip.position != .collapsed {
           BoatChooser(
@@ -225,12 +228,54 @@ struct DepartureSheet: View {
     }
   }
 
+  @ViewBuilder private func summary(_ row: DeparturePreview) -> some View {
+    VStack(alignment: .leading, spacing: 4) {
+      if let headline = row.headline {
+        let title = headline.components(separatedBy: " · ").prefix(2).joined(separator: " · ")
+        Label(title, systemImage: "minus.octagon.fill")
+          .foregroundStyle(Color(colors.danger)).bold().accessibilityLabel(headline)
+          .accessibilityIdentifier("planned-block")
+      }
+      if row.limit?.canReview == false {
+        Label("Return blocked at limit", systemImage: "minus.octagon.fill")
+          .foregroundStyle(Color(colors.danger)).bold().accessibilityIdentifier("limit-block")
+      }
+      if let sea = panel.sea, let pair = panel.pair {
+        let summary = sea.summary(pair, timing: row.timing, limit: panel.atLimit)
+        let source =
+          panel.comparison?.saved == nil ? "" : panel.savedReadings ? "Saved · " : "Latest · "
+        Text(verbatim: source + summary.home)
+          .font(.system(.subheadline, design: .rounded, weight: .semibold))
+          .accessibilityIdentifier("return-seas")
+        if row.schedule.margin != nil {
+          Text(
+            "Planned Home " + row.timing.crossingTime(row.schedule.home) + " · "
+              + row.schedule.marginLabel
+          )
+          .bold().accessibilityIdentifier("return-margin")
+        }
+        if !summary.gaps.isEmpty {
+          DisclosureGroup {
+            ForEach(summary.gaps, id: \.self) { gap in Text(verbatim: gap) }
+          } label: {
+            Label(
+              "Forecast gaps · "
+                + summary.gaps.map { $0.components(separatedBy: " · ")[0] }.joined(separator: ", "),
+              systemImage: "exclamationmark.triangle"
+            )
+            .foregroundStyle(Color(colors.unknown)).frame(minHeight: 48)
+          }.accessibilityIdentifier("crossing-gaps")
+        }
+      }
+    }.font(.subheadline).fixedSize(horizontal: false, vertical: true)
+  }
+
   @ViewBuilder private func status(_ row: DeparturePreview) -> some View {
     let schedule = row.schedule
     if let headline = row.headline {
       Label(headline, systemImage: "minus.octagon.fill").font(.headline).foregroundStyle(
         Color(colors.danger)
-      ).accessibilityIdentifier("planned-block")
+      )
       if !row.back.canReview, let outward = row.out.issues.first(where: { $0.blocking }),
         !row.back.path.isEmpty
       {
@@ -266,7 +311,7 @@ struct DepartureSheet: View {
       }
     }
     if let limit = schedule.limit {
-      if row.limit?.canReview == false {
+      if model.stretch != nil, row.limit?.canReview == false {
         Label("Return blocked at limit", systemImage: "minus.octagon.fill").accessibilityIdentifier(
           "limit-block"
         ).foregroundStyle(
@@ -289,7 +334,8 @@ struct DepartureSheet: View {
       Button {
         model.refreshTrip()
       } label: {
-        Label(model.checkingTrip ? "Checking…" : "Refresh", systemImage: "arrow.clockwise")
+        Label(model.checkingTrip ? "Checking…" : "Refresh", systemImage: "arrow.clockwise").frame(
+          minHeight: 48)
       }.disabled(!model.canRefresh || model.checkingTrip)
         .accessibilityIdentifier("refresh-comparison")
       if let offer = try? panel.weatherCorrection() {

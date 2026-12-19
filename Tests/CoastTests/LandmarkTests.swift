@@ -186,3 +186,29 @@ import Testing
   #expect(result.out?.readings[.waveDirection] == nil)
   #expect(result.back?.readings[.waveDirection]?.value == 90)
 }
+
+@Test func departureSummaryFollowsInspectedLeg() throws {
+  for diverging in [false, true] {
+    let scene = try DepartureExercise(minute: 0, diverging: diverging)
+    let anchor = try #require(scene.book.current?.work?.landmark)
+    #expect(anchor.point == scene.area.chart.center)
+    let row = try #require(
+      try PassageResult(scene.book, areas: [scene.area], board: scene.board).preview)
+    let sea = try SeaPassage(
+      row, series: scene.area.forecasts, areas: [scene.area], now: scene.board.now)
+    let pair = sea.pair(at: anchor.point)
+    let summary = sea.summary(pair, timing: row.timing, limit: false)
+    #expect(summary.home.contains("1.1 m"))
+    #expect(summary.home.contains("following seas"))
+    #expect(summary.home.contains("NM") == diverging)
+    #expect(summary.gaps.contains { $0.hasPrefix("Outward elsewhere") && $0.contains("Gusts") })
+    #expect(summary.gaps.contains { $0.hasPrefix("Home here") && $0.contains("Wind") })
+    if !diverging {
+      #expect(summary.home.contains("17:00"))
+      let limit = sea.summary(
+        sea.pair(at: anchor.point, limit: true), timing: row.timing, limit: true)
+      #expect(limit.home.contains("At limit") && limit.home.contains("19:00"))
+      #expect(limit.gaps.contains { $0.hasPrefix("At limit here") })
+    }
+  }
+}

@@ -80,9 +80,7 @@ public struct SeaSample: Sendable {
 
   public var missing: [ForecastField] { ForecastField.allCases.filter { local($0) == nil } }
 
-  public var compact: String {
-    guard time != nil else { return "Time missing · Forecast gap" }
-    let gust = local(.gust).map { String(format: "%.0f kn", $0.value) } ?? "—"
+  var seaState: String {
     let wave = local(.wave)?.quantity ?? "—"
     let cues = mark.courses.map { course -> String in
       func cue(_ field: ForecastField) -> String? {
@@ -95,7 +93,13 @@ public struct SeaSample: Sendable {
       return sea + " seas"
     }.filter { !$0.isEmpty }
     let description = cues.first == cues.last ? (cues.first ?? "") : cues.joined(separator: " → ")
-    var text = "Gusts " + gust + " · " + wave + (description.isEmpty ? "" : " " + description)
+    return wave + (description.isEmpty ? "" : " " + description)
+  }
+
+  public var compact: String {
+    guard time != nil else { return "Time missing · Forecast gap" }
+    let gust = local(.gust).map { String(format: "%.0f kn", $0.value) } ?? "—"
+    var text = "Gusts " + gust + " · " + seaState
     if !missing.isEmpty { text += " · Gap" }
     if readings.values.contains(where: { $0.coarse }) { text += " · Coarse" }
     if readings.values.contains(where: { $0.estimated }) { text += " · Est." }
@@ -167,6 +171,7 @@ public struct SeaJump: Sendable {
 }
 
 public struct SeaLeg: Sendable {
+  let missingFields: [ForecastField]
   public let samples: [SeaSample]
   public private(set) var gaps = [SeaGap]()
   public private(set) var coverage = [String]()
@@ -178,6 +183,8 @@ public struct SeaLeg: Sendable {
   init(_ samples: [SeaSample], timing: TripTiming, boat: TripBoat = TripBoat()) {
     weather = WeatherReport(samples, timing: timing, limits: WeatherLimits(boat))
     self.samples = samples
+    let missing = Set(samples.flatMap(\.missing))
+    missingFields = ForecastField.allCases.filter { missing.contains($0) }
     for (i, s) in samples.enumerated() where s.turn {
       jumps.append(
         SeaJump(

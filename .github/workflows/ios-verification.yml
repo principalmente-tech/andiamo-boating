@@ -7,9 +7,14 @@ permissions:
 jobs:
   simulator:
     if: github.repository == 'principalmente-tech/andiamo-boating' && github.event.repository.private == false
+    strategy:
+      fail-fast: false
+      matrix:
+        phone: [current, compact, large]
     runs-on: macos-26-intel
     timeout-minutes: 360
     env:
+      PHONE: ${{ matrix.phone }}
       DEVELOPER_DIR: /Applications/Xcode_26.6.app/Contents/Developer
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
@@ -22,6 +27,6 @@ jobs:
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           path: ${{ runner.temp }}/evidence
-          name: native-${{ github.sha }}-${{ github.run_attempt }}
+          name: native-${{ matrix.phone }}-${{ github.sha }}-${{ github.run_attempt }}
           retention-days: 1
           if-no-files-found: error

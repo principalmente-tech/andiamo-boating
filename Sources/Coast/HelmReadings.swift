@@ -153,8 +153,14 @@ extension TripView {
     return values
   }
 
+  public var stackedInstruments: [(title: String, value: String)] {
+    let values = instrumentValues
+    guard helm != nil else { return values }
+    return [values[2], values[3], values[4], values[0], values[1], values[5]]
+  }
+
   public var instrumentSpeech: String {
-    var words = instrumentValues.map { $0.title + " " + $0.value }
+    var words = stackedInstruments.map { $0.title + " " + $0.value }
     if let guidanceHold {
       words.insert("Reference only · " + guidanceHold, at: min(2, words.count))
     }

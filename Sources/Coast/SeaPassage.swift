@@ -201,3 +201,38 @@ extension SeaForecast {
     self.init(series: archive.series, areas: areas, now: now)
   }
 }
+
+extension SeaPassage {
+  public func summary(_ pair: SeaPair, timing: TripTiming, limit atLimit: Bool)
+    -> (home: String, gaps: [String])
+  {
+    let title = atLimit ? "At limit" : "Home"
+    var gaps = [String]()
+    for (name, leg, mark) in [
+      ("Outward", out, pair.out), (title, atLimit ? limit : back, pair.back),
+    ] {
+      guard let mark else {
+        gaps.append(name + " · Path missing")
+        continue
+      }
+      if mark.time == nil {
+        gaps.append(name + " · Time missing")
+        continue
+      }
+      let here = mark.missing
+      if !here.isEmpty {
+        gaps.append(name + " here · " + here.map(\.label).joined(separator: ", "))
+      }
+      // A known value here cannot fill an interval elsewhere on this leg.
+      let others = leg.missingFields.filter { !here.contains($0) }
+      if !others.isEmpty {
+        gaps.append(name + " elsewhere · " + others.map(\.label).joined(separator: ", "))
+      }
+    }
+    guard let home = pair.back, home.time != nil else { return (title + " · Seas unknown", gaps) }
+    let distance = pair.shared ? "" : String(format: " · %.2f NM along", home.nm)
+    let time = (home.singleTime ? "Single time " : "") + timing.crossingTime(home.time)
+    let seas = home.local(.wave) == nil ? "Seas unknown" : home.seaState
+    return (title + " " + time + distance + " · " + seas, gaps)
+  }
+}

@@ -106,11 +106,16 @@ struct Chart: View {
       .contentShape(Rectangle())
       .clipped()
       .overlay(alignment: .topLeading) {
-        Text(
+        let detail =
           model.exploring
-            ? "For context only · 1/16′ · EMODnet" : chart.detailLabel(width: projection.width)
-        ).font(.subheadline.bold()).padding(3).background(Color(colors.water)).allowsHitTesting(
-          false)
+          ? "For context only · 1/16′ · EMODnet" : chart.detailLabel(width: projection.width)
+        Text(detail)
+          .font(.subheadline.bold()).lineLimit(1).minimumScaleFactor(0.4)
+          .frame(
+            maxWidth: projection.width * (model.exploring ? 0.95 : 0.48), maxHeight: 28,
+            alignment: .leading
+          )
+          .padding(3).background(Color(colors.water)).allowsHitTesting(false)
       }
       .onTapGesture { location in
         guard !model.recording.showingIncident else { return }
@@ -189,7 +194,15 @@ struct Chart: View {
       }
       footer
     }
-    .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
+  }
+
+  private func headline(_ text: String, short: String) -> some View {
+    ViewThatFits {
+      Text(text).font(.headline).fixedSize()
+      Text(text).font(.subheadline.bold()).fixedSize()
+      Text(short).font(.subheadline.bold()).lineLimit(1).minimumScaleFactor(0.4)
+    }
+    .frame(maxWidth: .infinity, alignment: .leading)
   }
 
   private var status: some View {
@@ -213,6 +226,11 @@ struct Chart: View {
       + (warnings ? bulletin.caption : lead + ", Warnings unavailable")
     let prefix = pause.map { $0 + ", " } ?? ""
     let reading = summary.map { lead + ", " + $0 } ?? "\(label), \(model.notices.count) map notices"
+    let shortened =
+      lead == "Overview and seed marks · context only" ? "Overview · context only" : lead
+    let priority = first.map { $0.blocking ? "Entry blocked" : $0.category.rawValue }
+    let back = model.recording.inspectedAlarm != nil || model.inspection != nil
+    let icon = back ? "arrow.uturn.backward" : model.expanded ? "chevron.up" : "chevron.down"
     return HStack(spacing: 8) {
       if model.recording.view.canMOB {
         MOBButton(recorder: model.recording, colors: colors)
@@ -230,42 +248,46 @@ struct Chart: View {
         model.toggleWarnings(bulletin)
       } label: {
         VStack(alignment: .leading, spacing: 2) {
-          HStack(spacing: 6) {
-            if model.sample { Text("Test").bold() }
-            if let first {
-              Image(systemName: first.blocking ? "octagon.fill" : "exclamationmark.triangle.fill")
-            } else if bulletin.gap != nil {
-              Image(systemName: "exclamationmark.triangle.fill")
+          HStack(spacing: 5) {
+            if first != nil || bulletin.gap != nil {
+              Image(
+                systemName: first?.blocking == true
+                  ? "octagon.fill" : "exclamationmark.triangle.fill"
+              )
+              .resizable().scaledToFit().frame(width: 18, height: 18)
             }
-            Text(lead).bold().lineLimit(1)
-            if first != nil && state.status != .recording { Image(systemName: state.status.symbol) }
-            Spacer(minLength: 0)
+            headline(shortened, short: priority ?? shortened)
+            if first != nil && state.status != .recording {
+              Image(systemName: state.status.symbol).resizable().scaledToFit().frame(
+                width: 18, height: 18)
+            }
             if first == nil && !bulletin.summary.regional.isEmpty {
-              Image(systemName: "cloud.bolt.rain.fill")
+              Image(systemName: "cloud.bolt.rain.fill").resizable().scaledToFit().frame(
+                width: 20, height: 18)
             }
-            if model.recording.inspectedAlarm != nil || model.inspection != nil {
-              Label("Back", systemImage: "arrow.uturn.backward").font(.subheadline.bold())
-            } else {
-              Image(systemName: model.expanded ? "chevron.up" : "chevron.down")
-            }
+            Image(systemName: icon).resizable().scaledToFit().frame(width: 16, height: 16)
           }
-          if let summary {
-            Text(summary).font(.subheadline.bold().monospacedDigit()).lineLimit(1)
-          } else if warnings {
-            HStack(spacing: 6) {
+          .frame(maxHeight: 29)
+          HStack(spacing: 4) {
+            if model.sample { Text("Test").bold() }
+            if let summary {
+              Text(summary).bold().monospacedDigit()
+            } else if warnings {
               Text(bulletin.count).monospacedDigit()
               if !bulletin.summary.uncertain.isEmpty {
                 Text("Location uncertain").bold()
               } else if let gap = bulletin.gap, lead != gap {
                 Text(gap)
               }
-            }.font(.subheadline).lineLimit(1).minimumScaleFactor(0.8)
-          } else {
-            Text("Warnings unavailable").font(.subheadline)
+            } else {
+              Text("Warnings unavailable")
+            }
           }
+          .font(.subheadline).lineLimit(1).minimumScaleFactor(0.4)
+          .frame(maxHeight: 26)
         }
-        .padding(.leading, 10)
-        .frame(height: 64)
+        .padding(.leading, state.canMOB ? 0 : 10)
+        .frame(minWidth: 56, maxWidth: .infinity, minHeight: 64, maxHeight: 64, alignment: .leading)
         .contentShape(Rectangle())
       }
       .buttonStyle(.plain)
@@ -278,6 +300,10 @@ struct Chart: View {
             : model.inspection == nil
               ? "Show or hide warnings and map notices" : "Return to the previous chart view"
       )
+      .accessibilityShowsLargeContentViewer {
+        Label(
+          prefix + reading, systemImage: first?.blocking == true ? "octagon.fill" : "info.circle")
+      }
       .accessibilityIdentifier("status")
       .accessibilitySortPriority(ReadingPriority.alert)
       if model.atHelm && model.recording.inspectedAlarm == nil {
@@ -286,7 +312,8 @@ struct Chart: View {
           Button {
             model.recenter()
           } label: {
-            Image(systemName: "viewfinder").frame(width: 56, height: 56).contentShape(Rectangle())
+            Image(systemName: "viewfinder").resizable().scaledToFit().frame(width: 26, height: 26)
+              .frame(width: 56, height: 56).contentShape(Rectangle())
           }
           .buttonStyle(.plain)
           .accessibilityLabel("Recenter")
@@ -297,13 +324,12 @@ struct Chart: View {
         } label: {
           VStack(spacing: 3) {
             HStack(spacing: 4) {
-              Image(systemName: "location.north.fill").rotationEffect(
-                .degrees(-projection.rotation))
-              Text("N")
+              north
             }
             Text(camera.label).font(.subheadline.bold())
+              .lineLimit(1).minimumScaleFactor(0.4).frame(height: 26)
           }
-          .frame(minWidth: 56, minHeight: 56)
+          .frame(width: camera.panned == nil ? 92 : 72, height: 56)
           .padding(.trailing, 6)
           .contentShape(Rectangle())
         }
@@ -315,24 +341,29 @@ struct Chart: View {
         )
         .accessibilityIdentifier("helm-orientation")
       } else {
-        Label {
-          Text("N")
-        } icon: {
-          Image(systemName: "location.north.fill").rotationEffect(.degrees(-projection.rotation))
-        }
-        .font(.subheadline.bold()).padding(.trailing, 10).accessibilityLabel("North up")
+        north.padding(.trailing, 10).accessibilityLabel("North up")
       }
     }
     .frame(height: 64)
-    .dynamicTypeSize(...DynamicTypeSize.large)
-    .background(Color(colors.ink))
+    .background(Color(colors.ink), ignoresSafeAreaEdges: [])
     .foregroundStyle(Color(colors.land))
+  }
+
+  private var north: some View {
+    HStack(spacing: 4) {
+      Image(systemName: "location.north.fill").resizable().scaledToFit()
+        .frame(width: 18, height: 18).rotationEffect(.degrees(-projection.rotation))
+      Text("N").font(.subheadline.bold()).lineLimit(1).minimumScaleFactor(0.4)
+    }.frame(width: 44, height: 26)
+      .accessibilityElement(children: .combine)
   }
 
   private var footer: some View {
     HStack(spacing: 8) {
       VStack(alignment: .leading, spacing: 2) {
         Text("\(projection.scaleNM.formatted()) NM").monospacedDigit()
+          .lineLimit(1).minimumScaleFactor(0.4)
+          .frame(width: max(76, projection.scalePoints), height: 30, alignment: .leading)
         HStack(spacing: 0) {
           ForEach(0..<4) { i in
             Rectangle().fill(Color(i.isMultiple(of: 2) ? colors.ink : colors.land))
@@ -343,28 +374,35 @@ struct Chart: View {
       }
       .accessibilityElement(children: .ignore)
       .accessibilityLabel("Scale at crosshair, \(projection.scaleNM.formatted()) nautical miles")
-      Spacer(minLength: 0)
       if model.recording.focused?.notice?.credit.hasPrefix("[PING]") == true
         || bulletin.summary.ordered.contains(where: {
           $0.credit.hasPrefix("[PING]") && !$0.shapes.isEmpty
         }),
         let url = URL(string: "https://portail.ping-info-nautique.fr/")
       {
-        Link("PING", destination: url)
-          .buttonStyle(.plain)
-          .frame(minWidth: 44, minHeight: 44)
-          .accessibilityLabel("PING navigation warnings")
+        Link(destination: url) {
+          Text("PING").lineLimit(1).minimumScaleFactor(0.4)
+            .frame(minWidth: 44, minHeight: 44).frame(width: 52, height: 44).contentShape(
+              Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("PING navigation warnings")
+        .accessibilityShowsLargeContentViewer()
       }
       if let url = URL(string: "https://www.openstreetmap.org/copyright") {
-        Link(Overview.credit, destination: url)
-          .buttonStyle(.plain)
-          .frame(minHeight: 44)
-          .accessibilityShowsLargeContentViewer()
+        Link(destination: url) {
+          Text(Overview.credit).lineLimit(2).minimumScaleFactor(0.35)
+            .multilineTextAlignment(.trailing)
+            .frame(minWidth: 44, minHeight: 44)
+            .frame(maxWidth: .infinity, maxHeight: 44, alignment: .trailing)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityShowsLargeContentViewer()
       }
     }
     .padding(.horizontal, 10)
     .font(.subheadline)
-    .dynamicTypeSize(...DynamicTypeSize.large)
     .frame(height: 44)
     .background(Color(colors.water))
   }
@@ -515,6 +553,7 @@ private struct ChartPainter {
       let box = CGRect(
         x: point.x - size.width / 2, y: point.y + 10, width: size.width, height: size.height)
       guard frame.contains(box), !occupied.contains(where: { $0.intersects(box) }) else { continue }
+      clipped.fill(Path(box.insetBy(dx: -2, dy: -1)), with: .color(Color(colors.land)))
       clipped.draw(label, in: box)
       occupied.append(box.insetBy(dx: -5, dy: -3))
     }
@@ -541,6 +580,7 @@ private struct ChartPainter {
       let box = CGRect(
         x: point.x - size.width / 2, y: point.y + 6, width: size.width, height: size.height)
       guard frame.contains(box), !occupied.contains(where: { $0.intersects(box) }) else { continue }
+      context.fill(Path(box.insetBy(dx: -2, dy: -1)), with: .color(Color(colors.land)))
       context.draw(label, in: box)
       occupied.append(box.insetBy(dx: -8, dy: -4))
     }

@@ -121,8 +121,11 @@ struct CrossingStrip: View {
           Text(String(format: "Nearest point · %.3f NM from original", pair.displacement))
         }
         if panel.comparison?.saved != nil {
-          Button(panel.savedReadings ? "Saved · Show Latest" : "Latest · Show Saved") {
+          Button {
             panel.inspectSaved(!panel.savedReadings)
+          } label: {
+            Text(panel.savedReadings ? "Saved · Show Latest" : "Latest · Show Saved").frame(
+              minHeight: 48)
           }
           .accessibilityIdentifier("comparison-version")
           if panel.savedReadings {
@@ -346,7 +349,11 @@ struct CrossingStrip: View {
         changeCount(comparison.limit, comparable: comparison.limitComparable, limit: true)
       }
       if restore?.sourceList != nil {
-        Button("Back to crossing") { back() }.buttonStyle(critical).accessibilityIdentifier(
+        Button {
+          back()
+        } label: {
+          Text("Back to crossing").frame(minHeight: 60)
+        }.buttonStyle(critical).accessibilityIdentifier(
           "change-back")
       }
     }
@@ -361,19 +368,26 @@ struct CrossingStrip: View {
         .accessibilityFocused($countFocus, equals: limit)
     } else {
       let count = changes.count
-      Button(title + " · " + String(count) + (count == 1 ? " change" : " changes")) {
+      Button {
         listing = listing == limit ? nil : limit
+      } label: {
+        Text(title + " · " + String(count) + (count == 1 ? " change" : " changes")).frame(
+          minHeight: 48)
       }.accessibilityFocused($countFocus, equals: limit)
         .accessibilityIdentifier(limit ? "limit-changes" : "planned-changes")
       if listing == limit {
         ForEach(changes.indices, id: \.self) { i in
           let change = changes[i]
-          Button(change.label) { jump(change.part, change.target) }
-            .accessibilityIdentifier(limit ? "limit-change-\(i)" : "planned-change-\(i)")
-            .accessibilityValue(
-              change.target.spoken(t) + ", " + change.target.age(at: model.board.now)
-            )
-            .accessibilityHint("Inspect this stretch. Back restores the chart.")
+          Button {
+            jump(change.part, change.target)
+          } label: {
+            Text(verbatim: change.label).frame(minHeight: 48)
+          }
+          .accessibilityIdentifier(limit ? "limit-change-\(i)" : "planned-change-\(i)")
+          .accessibilityValue(
+            change.target.spoken(t) + ", " + change.target.age(at: model.board.now)
+          )
+          .accessibilityHint("Inspect this stretch. Back restores the chart.")
         }
       }
     }

@@ -19,6 +19,13 @@
       #expect(saved.stops.count == 1)
       #expect(!saved.gaps.isEmpty)
       #expect(saved.sections.count >= 2)
+      let alternate = TripJournal(directory: folder.appendingPathComponent("repeat"))
+      let repeatID = try outing.outbound(
+        book, area, WarningBoard(), alternate, free: true, pauseAtTurn: true)
+      let diverted = try outing.home(book, area, WarningBoard(), alternate, divert: true)
+      #expect(diverted.id == repeatID)
+      #expect(diverted.sections.count >= 3)
+      #expect(diverted.stops.count == 1)
     }
   }
 #endif
