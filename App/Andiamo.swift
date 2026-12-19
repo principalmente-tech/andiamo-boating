@@ -1459,9 +1459,6 @@ struct Helm: View {
         }
       }
     }
-    .onChange(of: model.recording.activation) {
-      if model.pendingRemoval != nil { model.clearReview() }
-    }
     .onDisappear { model.recording.phase(.background) }
     .onChange(of: model.stopPanel?.page) { _, next in
       guard let next else { return }

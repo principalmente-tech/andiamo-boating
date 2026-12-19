@@ -122,10 +122,12 @@ final class Recording: NSObject, @preconcurrency CLLocationManagerDelegate {
     queued.insert(id)
     activation = id
     stream.continuation.yield((.mob(id, TimeZone.current.identifier), now))
-    model?.comparisonOffer = nil
-    // Allow the pending mark to render before text input and haptic work.
+    // Avoid invalidating the entire chart on every mark to dismiss a rare review.
+    if model?.pendingRemoval != nil { model?.clearReview() }
+    if model?.comparisonOffer != nil { model?.comparisonOffer = nil }
+    // Yield alone can run again in the same frame, before the pending mark renders.
     Task { @MainActor in
-      await Task.yield()
+      try? await Task.sleep(for: .milliseconds(40))
       UIImpactFeedbackGenerator(style: .medium).impactOccurred()
       UIApplication.shared.sendAction(
         #selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
@@ -879,18 +881,20 @@ struct MOBButton: View {
     Button {
       recorder.markIncident()
     } label: {
-      VStack(spacing: 1) {
-        if recorder.queued.isEmpty {
+      ZStack {
+        VStack(spacing: 1) {
           if !type.isAccessibilitySize {
             Image(systemName: "lifepreserver.fill").resizable().scaledToFit()
               .frame(width: 22, height: 22)
           }
           Text("MOB").font(.body.bold()).lineLimit(1).minimumScaleFactor(0.4)
-        } else {
-          Text("Saving…").font(.headline).lineLimit(1).minimumScaleFactor(0.35)
-            .accessibilityIdentifier("mob-feedback")
         }
+        .opacity(recorder.queued.isEmpty ? 1 : 0)
+        Text("Saving…").font(.headline).lineLimit(1).minimumScaleFactor(0.35)
+          .accessibilityIdentifier("mob-feedback")
+          .opacity(recorder.queued.isEmpty ? 0 : 1)
       }
+      .transaction { $0.animation = nil }
       .frame(width: type.isAccessibilitySize ? 94 : 84, height: 58)
       .foregroundStyle(Color(colors.land))
       .background(Color(colors.danger))

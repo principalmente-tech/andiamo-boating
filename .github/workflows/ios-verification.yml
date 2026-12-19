@@ -25,9 +25,100 @@ jobs:
         with:
           persist-credentials: false
           fetch-depth: 1
-      - name: Locked package and unsigned simulators
-        run: python3 -Bu Scripts/verification.py
-      - if: always()
+      - name: Verify toolchain and lock packages
+        id: prepare
+        run: python3 -Bu Scripts/verification.py --stage prepare
+      - name: Package tests (Coast)
+        id: CoastTests
+        if: ${{ !cancelled() && matrix.phone == 'current' && steps.prepare.outcome == 'success' }}
+        run: python3 -Bu Scripts/verification.py --stage CoastTests
+      - name: Checkpoint CoastTests
+        if: ${{ !cancelled() && steps.CoastTests.outcome != 'skipped' }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          path: ${{ runner.temp }}/checkpoints/CoastTests
+          name: progress-${{ matrix.phone }}-CoastTests-${{ github.sha }}-${{ github.run_attempt }}
+          retention-days: 1
+          if-no-files-found: error
+      - name: Package tests (Integration)
+        id: IntegrationTests
+        if: ${{ !cancelled() && matrix.phone == 'current' && steps.prepare.outcome == 'success' }}
+        run: python3 -Bu Scripts/verification.py --stage IntegrationTests
+      - name: Checkpoint IntegrationTests
+        if: ${{ !cancelled() && steps.IntegrationTests.outcome != 'skipped' }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          path: ${{ runner.temp }}/checkpoints/IntegrationTests
+          name: progress-${{ matrix.phone }}-IntegrationTests-${{ github.sha }}-${{ github.run_attempt }}
+          retention-days: 1
+          if-no-files-found: error
+      - name: Build and audit decisions
+        id: decisions
+        if: ${{ !cancelled() && steps.prepare.outcome == 'success' }}
+        run: python3 -Bu Scripts/verification.py --stage decisions
+      - name: Checkpoint decisions
+        if: ${{ !cancelled() && steps.decisions.outcome != 'skipped' }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          path: ${{ runner.temp }}/checkpoints/decisions
+          name: progress-${{ matrix.phone }}-decisions-${{ github.sha }}-${{ github.run_attempt }}
+          retention-days: 1
+          if-no-files-found: error
+      - name: UI journeys 1 of 4
+        id: journey1
+        if: ${{ !cancelled() && steps.decisions.outcome == 'success' }}
+        run: python3 -Bu Scripts/verification.py --stage journey1
+      - name: Checkpoint journey1
+        if: ${{ !cancelled() && steps.journey1.outcome != 'skipped' }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          path: ${{ runner.temp }}/checkpoints/journey1
+          name: progress-${{ matrix.phone }}-journey1-${{ github.sha }}-${{ github.run_attempt }}
+          retention-days: 1
+          if-no-files-found: error
+      - name: UI journeys 2 of 4
+        id: journey2
+        if: ${{ !cancelled() && steps.journey1.outcome == 'success' }}
+        run: python3 -Bu Scripts/verification.py --stage journey2
+      - name: Checkpoint journey2
+        if: ${{ !cancelled() && steps.journey2.outcome != 'skipped' }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          path: ${{ runner.temp }}/checkpoints/journey2
+          name: progress-${{ matrix.phone }}-journey2-${{ github.sha }}-${{ github.run_attempt }}
+          retention-days: 1
+          if-no-files-found: error
+      - name: UI journeys 3 of 4
+        id: journey3
+        if: ${{ !cancelled() && steps.journey2.outcome == 'success' }}
+        run: python3 -Bu Scripts/verification.py --stage journey3
+      - name: Checkpoint journey3
+        if: ${{ !cancelled() && steps.journey3.outcome != 'skipped' }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          path: ${{ runner.temp }}/checkpoints/journey3
+          name: progress-${{ matrix.phone }}-journey3-${{ github.sha }}-${{ github.run_attempt }}
+          retention-days: 1
+          if-no-files-found: error
+      - name: UI journeys 4 of 4
+        id: journey4
+        if: ${{ !cancelled() && steps.journey3.outcome == 'success' }}
+        run: python3 -Bu Scripts/verification.py --stage journey4
+      - name: Checkpoint journey4
+        if: ${{ !cancelled() && steps.journey4.outcome != 'skipped' }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          path: ${{ runner.temp }}/checkpoints/journey4
+          name: progress-${{ matrix.phone }}-journey4-${{ github.sha }}-${{ github.run_attempt }}
+          retention-days: 1
+          if-no-files-found: error
+      - name: Profile current phone and stop simulator
+        if: ${{ !cancelled() && steps.prepare.outcome == 'success' }}
+        run: python3 -Bu Scripts/verification.py --stage profiles
+      - name: Verify complete evidence
+        run: python3 -Bu Scripts/verification.py --stage finish
+      - name: Upload final evidence
+        if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           path: ${{ runner.temp }}/evidence

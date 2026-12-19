@@ -8,6 +8,8 @@ import time
 import sys
 from pathlib import Path
 
+from verification_progress import run_logged
+
 PHONES = {"current": "iPhone 17", "compact": "iPhone 17e", "large": "iPhone 17 Pro Max"}
 SUITES = ["CoastTests", "IntegrationTests"]
 
@@ -19,6 +21,22 @@ def ui_groups():
     if len(set(all_tests)) != len(all_tests) or not set(audits).issubset(all_tests):
         raise ValueError("Unexpected UI test list")
     return audits, [test for test in all_tests if test not in audits]
+
+
+def ui_batches():
+    audits, journeys = ui_groups()
+    # Reuse one build and one simulator. Each test belongs to exactly one batch.
+    ordered = sorted(journeys)
+    return [audits] + [ordered[i * len(ordered) // 4:(i + 1) * len(ordered) // 4] for i in range(4)]
+
+
+UI = ["decisions", "journey1", "journey2", "journey3", "journey4"]
+
+
+def log_name(phone, stage):
+    if stage in SUITES:
+        return stage
+    return phone if stage == "journey1" else phone + "-" + stage
 
 
 def identity(sha, tree, run, attempt):
@@ -75,12 +93,22 @@ def verify_files(folder, report, phone=None):
     if sorted(report.get("suites", [])) != sorted(suites + phones):
         return False
     required = ["inventory.txt"] + [name + ".txt" for name in suites + phones]
+    # Older snapshots used one journey invocation. Preserve independent validation
+    # of their original counts and files during the transition.
+    layout = report.get("layout", 1)
+    if layout not in (1, 2):
+        return False
+    groups = ui_batches() if layout == 2 else ui_groups()
     required.extend(name + "-decisions.txt" for name in phones)
+    if layout == 2:
+        required.extend(log_name(name, stage) + ".txt" for name in phones for stage in UI[2:])
     for name in phones:
         if report.get(name) != f"platform=iOS Simulator,name={PHONES[name]},OS=26.5":
             return False
+        if layout == 2 and not 0 < report.get("auditImages", 0) < report.get("images", 0):
+            return False
         counts = report.get(name + "Tests", {})
-        if report.get(name + "Groups") != [len(group) for group in ui_groups()]:
+        if report.get(name + "Groups") != [len(group) for group in groups]:
             return False
         if (counts.get("totalTestCount", 0) != sum(report[name + "Groups"])
                 or counts["totalTestCount"] != counts.get("passedTests")):
@@ -113,7 +141,7 @@ def verify_files(folder, report, phone=None):
 
 
 def output(*args):
-    return subprocess.check_output(args, text=True).strip()
+    return subprocess.check_output(args, text=True, timeout=240).strip()
 
 
 def interrupted_audit(log):
@@ -163,7 +191,7 @@ def diagnostic_scenes(device, build, folder, name):
                str(frame), "--out", str(image))
         if image.stat().st_size + sum(p.stat().st_size for p in folder.glob("*.jpg")) <= 29 * 1024**2:
             image.rename(folder / f"diagnostic-{name}-{title}.jpg")
-        subprocess.run([*sim, "terminate", device, bundle], check=False)
+        subprocess.run([*sim, "terminate", device, bundle], check=False, timeout=120)
 
 
 def profiles(build, folder):
@@ -179,13 +207,14 @@ def profiles(build, folder):
     complete = True
     for coast in ("Liguria", "Cyrenaica"):
         for cold in (False, True):
+            print(f"Profiling {coast} {'offline' if cold else 'online'}", flush=True)
             file = data / (coast + ("-cold" if cold else "") + ".json")
             if file.exists():
                 raise ValueError("Unexpected prior data")
             env = dict(os.environ, SIMCTL_CHILD_ANDIAMO_PROFILE=coast,
                        SIMCTL_CHILD_ANDIAMO_DENY_NETWORK=str(int(cold)))
             subprocess.run([*sim, "launch", "--terminate-running-process", device, bundle],
-                           env=env, check=True)
+                           env=env, check=True, timeout=120)
             deadline = time.monotonic() + (240 if cold else 600)
             while not file.exists() and time.monotonic() < deadline:
                 time.sleep(1)
@@ -203,43 +232,73 @@ def profiles(build, folder):
     return complete
 
 
-def run():
+
+def checkpoint(folder, stage, phone):
+    """Early diagnostic preview only. Reserve 1 MiB per job for all seven previews."""
+    target = folder.parent / "checkpoints" / stage
+    target.mkdir(parents=True)
+    label = log_name(phone, stage)
+    for stem in ("report.json", label + ".txt", label + "-stack.txt"):
+        path = folder / stem
+        if path.is_file():
+            (target / stem).write_bytes(path.read_bytes()[-8192:])
+    if stage in UI and (folder / (label + ".txt")).exists():
+        earliest = (folder / (label + ".txt")).stat().st_mtime_ns
+        images = sorted((path for path in folder.glob("*.jpg") if path.stat().st_mtime_ns >= earliest),
+                        key=lambda path: path.stat().st_mtime_ns)
+        if images and images[-1].stat().st_size <= 96000:
+            shutil.copyfile(images[-1], target / images[-1].name)
+
+
+def run_stage(stage):
     env = os.environ
     temp = Path(env["RUNNER_TEMP"])
     folder = temp / "evidence"
-    folder.mkdir()
+    phone = env["PHONE"]
+    suites = SUITES if phone == "current" else []
+    stages = ["prepare", *suites, *UI, "profiles", "finish"]
+    if stage not in stages:
+        raise ValueError("Unknown verification stage")
     report = identity(output("git", "rev-parse", "HEAD"), output("git", "rev-parse", "HEAD^{tree}"),
                       env["GITHUB_RUN_ID"], env["GITHUB_RUN_ATTEMPT"])
-    report.update(images=0, suites=[], conclusion="incomplete")
+    if stage == "prepare":
+        folder.mkdir()
+        report.update(layout=2, images=0, suites=[], conclusion="incomplete", separateChecks=[])
+    else:
+        saved = json.loads((folder / "report.json").read_text())
+        if any(saved.get(k) != v for k, v in report.items()) or saved["conclusion"] != "incomplete":
+            raise ValueError("Unexpected verification snapshot")
+        report = saved
 
     def save():
         (folder / "report.json").write_text(json.dumps(report, indent=2))
 
-    save()
     for key in ("repository", "event_name", "ref_name", "sha"):
         field = {"ref_name": "branch", "event_name": "event"}.get(key, key)
         if env["GITHUB_" + key.upper()] != report[field]:
             raise ValueError(key)
     if env["GITHUB_WORKFLOW_REF"].split("@")[0] != report["repository"] + "/" + report["workflow"]:
         raise ValueError("workflow path")
-    version = output("xcodebuild", "-version")
-    sdk = output("xcrun", "--sdk", "iphonesimulator", "--show-sdk-version")
-    inventory = [env["ImageVersion"], version, output("swift", "--version"),
-                 output("xcodebuild", "-showsdks"), output("xcrun", "simctl", "list", "devices", "available")]
-    (folder / "inventory.txt").write_text("\n".join(inventory))
-    print(*inventory, sep="\n")
-    if version.splitlines()[0] != "Xcode 26.6" or sdk != "26.5":
-        raise ValueError("Unexpected Apple toolchain")
-    lock = Path("Andiamo.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved")
-    lock.parent.mkdir(parents=True, exist_ok=True)
-    shutil.copyfile("Package.resolved", lock)
+    if stage == "prepare":
+        version = output("xcodebuild", "-version")
+        sdk = output("xcrun", "--sdk", "iphonesimulator", "--show-sdk-version")
+        inventory = [env["ImageVersion"], version, output("swift", "--version"),
+                     output("xcodebuild", "-showsdks"), output("xcrun", "simctl", "list", "devices", "available")]
+        (folder / "inventory.txt").write_text("\n".join(inventory))
+        print(version.splitlines()[0], "SDK", sdk, flush=True)
+        if version.splitlines()[0] != "Xcode 26.6" or sdk != "26.5":
+            raise ValueError("Unexpected Apple toolchain")
+        lock = Path("Andiamo.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved")
+        lock.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile("Package.resolved", lock)
+        save()
+        return
 
     def execute(name, args):
-        print("Starting", name, flush=True)
         log = temp / (name + ".log")
-        with log.open("w") as stream:
-            result = subprocess.run(args, stdout=stream, stderr=subprocess.STDOUT)
-        if result.returncode and name in SUITES:
+        kind = "package" if name in SUITES else "audit" if stage == "decisions" else "journey"
+        code = run_logged(name, args, log, kind)
+        if code and name in SUITES:
             crashes = Path.home() / "Library/Logs/DiagnosticReports"
             for crash in sorted(crashes.glob("*Andiamo*.ips"), key=lambda f: f.stat().st_mtime, reverse=True):
                 if crash.stat().st_mtime < log.stat().st_mtime - 90:
@@ -255,11 +314,14 @@ def run():
         lines = log.read_text(errors="replace").splitlines()
         selected = [s for s in lines if re.search(
             r"Audit finding|Interaction count|error:|warning:|failed|passed after|Executed |skipped|Test Case |TEST |SwiftDriver |Fatal error|recorded an issue|signal |^\s*\d+\s+0x", s, re.I)]
-        diagnostic = "\n".join(selected[:3000] + lines[-40:])
+        # Keep the last failure even if a long build filled the earlier log.
+        diagnostic = "\n".join(selected[-3000:] + lines[-40:])
         diagnostic = re.sub(r"https?://\S+|\S+@\S+|/Users/[^/]+|[-+]?\d{1,3}\.\d{4,}", "[removed]", diagnostic)
-        diagnostic = diagnostic.encode()[:500000].decode(errors="ignore")
+        limit = 500000 if name in SUITES else 128000
+        diagnostic = diagnostic.encode()[-limit:].decode(errors="ignore")
         (folder / (name + ".txt")).write_text(diagnostic)
-        print(name, result.returncode, diagnostic[:1500])
+        if code:
+            print(f"Failure in {name}, see checkpoint and final diagnostics", flush=True)
         if name in SUITES:
             external = {"liveTides", "tideReplay", "liveWarningFeeds", "liveReleaseIndex",
                         "liveLegEvidence", "liveLegSeabed", "warningReplay", "realOfflineRepair"}
@@ -271,110 +333,138 @@ def run():
                     report["separateChecks"].append(match[1])
             if not any(re.search(r"Test run with [1-9]\d* tests? .*passed", s) for s in lines):
                 return False
-        return result.returncode == 0
+        return code == 0
 
-    report["separateChecks"] = []
-    failed = False
-    phone = env["PHONE"]
-    suites = SUITES if phone == "current" else []
-    for suite in suites:
+    if stage in SUITES:
+        suite = stage
         if execute(suite, ["swift", "test", "--force-resolved-versions", "--no-parallel", "-Xswiftc", "-Osize", "--filter", suite]):
             report["suites"].append(suite)
-        else:
-            failed = True
         save()
+        if suite not in report["suites"]:
+            raise SystemExit(f"{suite} did not pass")
+        return
+
+    if stage == "finish":
+        if (sum(p.stat().st_size for p in folder.iterdir()) > 31 * 1024**2
+                or not verify_files(folder, report, phone)):
+            raise SystemExit("Incomplete simulator verification")
+        report["conclusion"] = "success"
+        save()
+        return
+
+    name = phone
+    if stage == "profiles":
+        if name == "current" and report.get(name + "Groups"):
+            report["profiles"] = profiles(temp / "build", folder)
+            save()
+            if not report["profiles"]:
+                raise SystemExit("Incomplete profiles")
+        if (temp / "device-id").exists():
+            output("xcrun", "simctl", "shutdown", (temp / "device-id").read_text())
+        return
+
+    index = UI.index(stage)
+    tests = ui_batches()[index]
+    used = sum(p.stat().st_size for p in folder.glob(name + "-*.jpg"))
     project = ["-project", "Andiamo.xcodeproj", "-scheme", "Andiamo",
                "-onlyUsePackageVersionsFromResolvedFile", "CODE_SIGNING_ALLOWED=NO",
                "ONLY_ACTIVE_ARCH=YES", "SWIFT_ENABLE_EXPLICIT_MODULES=NO", "SWIFT_OPTIMIZATION_LEVEL=-Osize"]
-    used = 0
-    for name, device in [(phone, PHONES[phone])]:
-        destination = f"platform=iOS Simulator,name={device},OS=26.5"
+    destination = f"platform=iOS Simulator,name={PHONES[name]},OS=26.5"
+    if index == 0:
         report[name] = destination
-        save()
-        device_id = boot(device)
-        args = project + ["-destination", destination, "-derivedDataPath", temp / "build"]
-        common = [*args, "-parallel-testing-enabled", "NO"]
-        groups = ui_groups()
-        counts = dict(totalTestCount=0, passedTests=0, failedTests=0, skippedTests=0)
-        report[name + "Tests"] = counts
+        (temp / "device-id").write_text(boot(PHONES[name]))
+        report[name + "Tests"] = dict(totalTestCount=0, passedTests=0, failedTests=0, skippedTests=0)
         report[name + "Groups"] = []
-        for index, tests in enumerate(groups):
-            if index:
-                restart(device_id)
-            label = name + "-decisions" if index == 0 else name
-            result = temp / (label + ".xcresult")
-            actions = ["clean", "build", "test"] if index == 0 else ["test-without-building"]
-            checks = ["-only-testing:AndiamoUITests/AndiamoUITests/" + test for test in tests]
-            passed = execute(label, ["xcodebuild", *actions, *common, *checks,
-                                     "-resultBundlePath", result])
-            if not passed and index == 0 and interrupted_audit((temp / (label + ".log")).read_text(errors="replace")):
-                # Keep the failed scan visible. Count only a complete fresh group after reboot.
-                (folder / (label + ".txt")).rename(folder / (label + "-interrupted.txt"))
-                report["interruptedAudit"] = True
-                save()
-                restart(device_id)
-                result = temp / (label + "-reboot.xcresult")
-                passed = execute(label, ["xcodebuild", "test-without-building", *common, *checks,
-                                         "-resultBundlePath", result])
-            if not result.exists():
-                failed = True
-                break
-            summary = json.loads(output("xcrun", "xcresulttool", "get", "test-results", "summary",
-                                        "--path", result))
-            for key in counts:
-                counts[key] += summary[key]
-            report[name + "Groups"].append(summary["totalTestCount"])
-            save()
-            if not summary["totalTestCount"]:
-                failed = True
-                break
-            before = report["images"]
-            export = temp / (label + "-attachments")
-            output("xcrun", "xcresulttool", "export", "attachments", "--path", result,
-                   "--output-path", export)
-            for item in json.loads((export / "manifest.json").read_text()):
-                for attachment in item["attachments"]:
-                    title = attachment["suggestedHumanReadableName"]
-                    if not any(marker in title for marker in ("·", "MOB ", "Opening chart", "Local search", "New passage", "Independent return", "Later blocked crossing")):
-                        continue
-                    source = export / attachment["exportedFileName"]
-                    image = temp / "scene.jpg"
-                    for size, quality in [(1390, 68), (1100, 60), (900, 52)]:
-                        output("sips", "-Z", str(size), "-s", "format", "jpeg", "-s", "formatOptions",
-                               str(quality), str(source), "--out", image)
-                        if image.stat().st_size <= 96000:
-                            break
-                    used += image.stat().st_size
-                    if used + sum(p.stat().st_size for p in folder.glob("diagnostic-*.jpg")) > 29 * 1024**2:
-                        raise ValueError("Incomplete capture at size cap")
-                    report["images"] += 1
-                    title = re.sub(r"[^\w .·()-]", "_", title)
-                    image.rename(folder / f"{name}-{report['images']}-{title[:120]}.jpg")
-            save()
-            if before == report["images"] and summary["failedTests"]:
-                diagnostic_scenes(device_id, temp / "build", folder, name)
-            shutil.rmtree(export)
-            shutil.rmtree(result)
-            if (not passed or before == report["images"] or summary["totalTestCount"] != len(tests)
-                    or summary["passedTests"] != len(tests) or summary["skippedTests"]):
-                failed = True
-                break
-        else:
-            report["suites"].append(name)
-            save()
-        if name == "current" and report[name + "Groups"]:
-            report["profiles"] = profiles(temp / "build", folder)
-            save()
-        output("xcrun", "simctl", "shutdown", device_id)
-    if failed or (suites and not report.get("profiles")) or not verify_files(folder, report, phone):
-        raise SystemExit("Incomplete simulator verification")
-    report["conclusion"] = "success"
+        save()
+    if report[name + "Groups"] != [len(group) for group in ui_batches()[:index]]:
+        raise SystemExit("Previous UI batches incomplete")
+    counts = report[name + "Tests"]
+    device_id = (temp / "device-id").read_text()
+    if index == 1:
+        restart(device_id)
+    label = log_name(name, stage)
+    args = project + ["-destination", destination, "-derivedDataPath", temp / "build"]
+    common = [*args, "-parallel-testing-enabled", "NO"]
+    result = temp / (label + ".xcresult")
+    actions = ["clean", "build", "test"] if index == 0 else ["test-without-building"]
+    checks = ["-only-testing:AndiamoUITests/AndiamoUITests/" + test for test in tests]
+    passed = execute(label, ["xcodebuild", *actions, *common, *checks,
+                             "-resultBundlePath", result])
+    if not passed and index == 0 and interrupted_audit((temp / (label + ".log")).read_text(errors="replace")):
+        # Keep the failed scan visible. Count only a complete fresh group after reboot.
+        (folder / (label + ".txt")).rename(folder / (label + "-interrupted.txt"))
+        report["interruptedAudit"] = True
+        save()
+        restart(device_id)
+        result = temp / (label + "-reboot.xcresult")
+        passed = execute(label, ["xcodebuild", "test-without-building", *common, *checks,
+                                 "-resultBundlePath", result])
+    if not result.exists():
+        raise SystemExit("Missing Xcode result")
+    summary = json.loads(output("xcrun", "xcresulttool", "get", "test-results", "summary",
+                                "--path", result))
+    for key in counts:
+        counts[key] += summary[key]
+    report[name + "Groups"].append(summary["totalTestCount"])
     save()
+    if not summary["totalTestCount"]:
+        raise SystemExit("No UI tests executed")
+    before = report["images"]
+    export = temp / (label + "-attachments")
+    output("xcrun", "xcresulttool", "export", "attachments", "--path", result,
+           "--output-path", export)
+    for item in json.loads((export / "manifest.json").read_text()):
+        for attachment in item["attachments"]:
+            title = attachment["suggestedHumanReadableName"]
+            if not any(marker in title for marker in ("·", "MOB ", "Opening chart", "Local search", "New passage", "Independent return", "Later blocked crossing")):
+                continue
+            source = export / attachment["exportedFileName"]
+            image = temp / "scene.jpg"
+            for size, quality in [(1390, 68), (1100, 60), (900, 52)]:
+                output("sips", "-Z", str(size), "-s", "format", "jpeg", "-s", "formatOptions",
+                       str(quality), str(source), "--out", image)
+                if image.stat().st_size <= 96000:
+                    break
+            used += image.stat().st_size
+            if used + sum(p.stat().st_size for p in folder.glob("diagnostic-*.jpg")) > 29 * 1024**2:
+                raise ValueError("Incomplete capture at size cap")
+            report["images"] += 1
+            title = re.sub(r"[^\w .·()-]", "_", title)
+            image.rename(folder / f"{name}-{report['images']}-{title[:120]}.jpg")
+    save()
+    if before == report["images"] and summary["failedTests"]:
+        diagnostic_scenes(device_id, temp / "build", folder, name)
+    shutil.rmtree(export)
+    shutil.rmtree(result)
+    if (not passed or (index == 0 and before == report["images"])
+            or summary["totalTestCount"] != len(tests)
+            or summary["passedTests"] != len(tests) or summary["skippedTests"]):
+        raise SystemExit(f"Incomplete {stage}")
+    if index == len(UI) - 1:
+        if report["images"] == report["auditImages"]:
+            raise SystemExit("No journey screenshots")
+        report["suites"].append(name)
+        save()
+    elif index == 0:
+        report["auditImages"] = report["images"]
+        save()
+
+
+def run(stage):
+    try:
+        run_stage(stage)
+    finally:
+        if stage in SUITES + UI:
+            checkpoint(Path(os.environ["RUNNER_TEMP"]) / "evidence", stage, os.environ["PHONE"])
 
 
 if __name__ == "__main__":
-    if len(sys.argv) == 1:
-        run()
+    if len(sys.argv) == 3 and sys.argv[1] == "--stage":
+        run(sys.argv[2])
+    elif len(sys.argv) == 1:
+        packages = SUITES if os.environ["PHONE"] == "current" else []
+        for stage in ["prepare", *packages, *UI, "profiles", "finish"]:
+            run(stage)
     else:
         _, directory, sha, tree, run_id, attempt = sys.argv
         root = Path(directory)
