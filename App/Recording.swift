@@ -105,9 +105,10 @@ final class Recording: NSObject, @preconcurrency CLLocationManagerDelegate {
     @ObservationIgnored var fixStart: CFTimeInterval?
 
     func loadFix() {
-      guard ready, view.active != nil, fixStart == nil else { return }
+      guard ready, view.active != nil, let previous = view.live, fixStart == nil else { return }
+      let fix = TripFix(point: PublicOuting.loadPoint, time: Date(), error: 3)
+      guard fix.reliable(at: fix.time, precise: true, after: previous) else { return }
       fixStart = CACurrentMediaTime()
-      let fix = TripFix(point: Point(8.923, 44.406), time: Date(), error: 3)
       send(.fix(view.ticket, fix))
     }
   #endif
@@ -1103,7 +1104,7 @@ struct MOBPanel: View {
           if mark != nil { clock.mark("saved", since: recorder.feedbackStart) }
         }
         .onChange(of: recorder.view.live?.time, initial: true) {
-          if recorder.view.live?.point == Point(8.923, 44.406) {
+          if recorder.view.live?.point == PublicOuting.loadPoint {
             clock.mark("fix", since: recorder.fixStart)
           }
         }

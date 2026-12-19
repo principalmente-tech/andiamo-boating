@@ -3,6 +3,8 @@
 
   /// Synthetic positions only. Both directions must pass the installed chart's ordinary review.
   public struct PublicOuting: Sendable {
+    public static let loadPoint = Point(8.922125, 44.406)
+
     enum Failure: Error {
       case noOutward, prematureStart, noArrival, noReturn, noResume, noReview, noDeparture,
         incompleteHistory

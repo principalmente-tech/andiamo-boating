@@ -4,6 +4,14 @@
 
   @testable import Coast
 
+  @Test func fixDuringLoad() {
+    let start = Date()
+    let previous = TripFix(point: Point(8.922, 44.406), time: start, error: 6)
+    let input = TripFix(point: PublicOuting.loadPoint, time: start + 0.7, error: 3)
+    #expect(input.reliable(at: input.time, precise: true, after: previous))
+    #expect(input.point != previous.point)
+  }
+
   @Test func publicScaleResume() throws {
     let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
     defer { try? FileManager.default.removeItem(at: folder) }

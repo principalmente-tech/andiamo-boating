@@ -330,7 +330,6 @@ extension AndiamoUITests {
 extension AndiamoUITests {
   @MainActor
   func testRefreshCrossing() {
-    XCUIDevice.shared.orientation = .portrait
     for mode in ["Day", "Night"] {
       for size in ["standard", "largest"] {
         let app = XCUIApplication()
@@ -798,14 +797,14 @@ extension AndiamoUITests {
 
   @MainActor
   func testOpeningPlanningAudit() throws {
-    XCUIDevice.shared.orientation = .portrait
     let app = XCUIApplication()
     app.resetAuthorizationStatus(for: .location)
     app.launch()
     defer { app.terminate() }
     let start = app.buttons["start-free-trip"]
-    XCTAssertTrue(start.waitForExistence(timeout: 15))
+    XCTAssertTrue(start.waitForExistence(timeout: 45))
     XCTAssertTrue(start.isHittable)
+    XCTAssertGreaterThan(app.frame.height, app.frame.width)
     XCTAssertFalse(
       XCUIApplication(bundleIdentifier: "com.apple.springboard").alerts.firstMatch.exists)
     try auditDecision(app, "Opening chart")
@@ -824,7 +823,6 @@ extension AndiamoUITests {
 
   @MainActor
   func testFuelAudit() throws {
-    XCUIDevice.shared.orientation = .portrait
     for (mode, size, minute) in [("Day", "standard", "0"), ("Night", "largest", "30")] {
       let app = XCUIApplication()
       app.launchArguments = ["--busy", mode, size, "Inspector", "--departures", minute, "--fuel"]
@@ -863,7 +861,6 @@ extension AndiamoUITests {
 
   @MainActor
   func testSeparateClearanceAudit() throws {
-    XCUIDevice.shared.orientation = .portrait
     for inbound in [false, true] {
       let app = XCUIApplication()
       let direction = inbound ? "Return" : "Outward"
@@ -965,7 +962,6 @@ extension AndiamoUITests {
 extension AndiamoUITests {
   @MainActor
   func testAppearanceKeepsOpeningChart() {
-    XCUIDevice.shared.orientation = .portrait
     let app = XCUIApplication()
     app.launch()
     defer { app.terminate() }

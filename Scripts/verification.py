@@ -116,6 +116,14 @@ def output(*args):
     return subprocess.check_output(args, text=True).strip()
 
 
+def interrupted_audit(log):
+    errors = [line for line in log.splitlines() if "error:" in line]
+    return (bool(errors) and not re.search(r"Audit finding (?!timeout )|XCTAssert|Fatal error", log)
+            and all("kAXErrorIPCTimeout" in error or
+                    "com.apple.xcode.xctest.accessibilityAudit Code=-56 " in error
+                    for error in errors))
+
+
 def restart(device):
     # Start the journeys with a fresh SpringBoard after the accessibility scans.
     output("xcrun", "simctl", "shutdown", device)
@@ -299,6 +307,15 @@ def run():
             checks = ["-only-testing:AndiamoUITests/AndiamoUITests/" + test for test in tests]
             passed = execute(label, ["xcodebuild", *actions, *common, *checks,
                                      "-resultBundlePath", result])
+            if not passed and index == 0 and interrupted_audit((temp / (label + ".log")).read_text(errors="replace")):
+                # Keep the failed scan visible. Count only a complete fresh group after reboot.
+                (folder / (label + ".txt")).rename(folder / (label + "-interrupted.txt"))
+                report["interruptedAudit"] = True
+                save()
+                restart(device_id)
+                result = temp / (label + "-reboot.xcresult")
+                passed = execute(label, ["xcodebuild", "test-without-building", *common, *checks,
+                                         "-resultBundlePath", result])
             if not result.exists():
                 failed = True
                 break
@@ -345,7 +362,7 @@ def run():
         else:
             report["suites"].append(name)
             save()
-        if name == "current" and len(report[name + "Groups"]) == len(groups):
+        if name == "current" and report[name + "Groups"]:
             report["profiles"] = profiles(temp / "build", folder)
             save()
         output("xcrun", "simctl", "shutdown", device_id)

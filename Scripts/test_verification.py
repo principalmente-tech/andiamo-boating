@@ -38,6 +38,15 @@ class Verification(unittest.TestCase):
                 call("xcrun", "simctl", "shutdown", "device"),
                 call("xcrun", "simctl", "bootstatus", "device", "-b")])
 
+    def test_interrupted_audit(self):
+        from verification import interrupted_audit
+        timeout = "error: Failed to get list of active applications: Accessibility error kAXErrorIPCTimeout"
+        self.assertTrue(interrupted_audit(timeout))
+        self.assertTrue(interrupted_audit("error: com.apple.xcode.xctest.accessibilityAudit Code=-56 "))
+        for failure in ["", "error: XCTAssertTrue failed", "error: hit area", "error: app crashed",
+                        timeout + "\nerror: XCTAssertEqual failed", timeout + "\nAudit finding contrast"]:
+            self.assertFalse(interrupted_audit(failure))
+
     def test_cold_matches(self):
         from verification import cold_matches
         live = dict(features=17, holes=0, forecastSeries=4)
