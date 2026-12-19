@@ -237,6 +237,7 @@ struct InstrumentStrip: View {
       }
       .onChange(of: model.recording.selected) { _, _ in stopScroll.scrollTo(edge: .top) }
       .scrollDismissesKeyboard(.interactively)
+      .accessibilityIdentifier("instrument-strip")
       .scrollPosition($stopScroll)
       .onScrollGeometryChange(for: CGFloat.self) { geometry in
         geometry.contentOffset.y + geometry.contentInsets.top

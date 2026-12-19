@@ -141,6 +141,12 @@ struct AlarmInspector: View {
     Text(alarm.title).font(.title2.bold()).accessibilityAddTraits(.isHeader)
     Text(alarm.category.rawValue + (muted ? " · Muted" : " · Enabled"))
     if alarm.blocking { Text("Entry blocked").bold() }
+    if let from = alarm.from {
+      let bounds =
+        alarm.contact ? alarm.notice?.bounds ?? Bounds(from, from) : Bounds(from, alarm.to ?? from)
+      Text(from.minutes + (alarm.to.map { " → " + $0.minutes } ?? "")).monospacedDigit()
+      Button("Show affected water") { recorder.alarmFrame = bounds }.buttonStyle(critical)
+    }
     if alarm.quiet {
       Text(alarm.category == .hazard ? "Reviewed estimate" : "Upcoming · Timing pending")
     }
@@ -149,12 +155,6 @@ struct AlarmInspector: View {
     }
     if alarm.contact {
       Text(alarm.certain ? "Inside affected water" : "Possible contact · Uncertainty overlaps")
-    }
-    if let from = alarm.from {
-      let bounds =
-        alarm.contact ? alarm.notice?.bounds ?? Bounds(from, from) : Bounds(from, alarm.to ?? from)
-      Text(from.minutes + (alarm.to.map { " → " + $0.minutes } ?? "")).monospacedDigit()
-      Button("Show affected water") { recorder.alarmFrame = bounds }.buttonStyle(critical)
     }
     if let start = alarm.start {
       Text("Effective " + start.chartTime + " – " + (alarm.end?.chartTime ?? "End unknown"))

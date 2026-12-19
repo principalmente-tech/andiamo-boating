@@ -181,6 +181,8 @@ struct StayStrip: View {
         .font(.system(.headline, design: .rounded))
       Text(row.status).bold().foregroundStyle(Color(row.blocked ? colors.danger : colors.unknown))
       Text(timing.label(row.departure, atStop: true) + " → Home " + timing.label(row.home))
+        .font(.body.weight(.medium)).foregroundStyle(Color(colors.ink))
+        .fixedSize(horizontal: false, vertical: true).background(Color(colors.land))
       if let margin = row.margin {
         let layout =
           size.isAccessibilitySize

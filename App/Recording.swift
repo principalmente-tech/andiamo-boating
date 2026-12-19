@@ -872,27 +872,25 @@ struct MOBButton: View {
   let colors: ChartColors
   @Environment(\.colorSchemeContrast) private var contrast
 
+  @Environment(\.dynamicTypeSize) private var type
+
   var body: some View {
     Button {
       recorder.markIncident()
     } label: {
-      ViewThatFits {
-        VStack(spacing: 1) {
-          if recorder.queued.isEmpty {
-            Image(systemName: "lifepreserver.fill").font(.title2)
-          } else {
-            Text("Saving…").font(.subheadline.bold()).accessibilityIdentifier("mob-feedback")
-          }
-          Text("MOB").font(.body.bold())
-        }.fixedSize()
+      VStack(spacing: 1) {
         if recorder.queued.isEmpty {
-          Text("MOB").font(.title.bold()).lineLimit(1).minimumScaleFactor(0.4)
+          if !type.isAccessibilitySize {
+            Image(systemName: "lifepreserver.fill").resizable().scaledToFit()
+              .frame(width: 22, height: 22)
+          }
+          Text("MOB").font(.body.bold()).lineLimit(1).minimumScaleFactor(0.4)
         } else {
           Text("Saving…").font(.headline).lineLimit(1).minimumScaleFactor(0.35)
             .accessibilityIdentifier("mob-feedback")
         }
       }
-      .frame(width: 84, height: 56)
+      .frame(width: type.isAccessibilitySize ? 94 : 84, height: 58)
       .foregroundStyle(Color(colors.land))
       .background(Color(colors.danger))
       .overlay(

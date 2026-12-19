@@ -96,6 +96,7 @@ struct FuelSummary: View {
   @Binding var inputs: FuelInputs
   let colors: ChartColors
   @State private var expanded = false
+  @Environment(\.dynamicTypeSize) private var type
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
   var body: some View {
@@ -120,7 +121,8 @@ struct FuelSummary: View {
       if expanded {
         if let speed = row.timing.knots, inputs.litresPerHour != nil {
           let knots = speed.formatted(.number.precision(.significantDigits(1...6)))
-          Text(knots + " kn · " + inputs.rate + " L/h for all engines")
+          Text(verbatim: knots + " kn · " + inputs.rate + " L/h for all engines")
+            .fixedSize(horizontal: false, vertical: true)
             .accessibilityLabel(
               knots + " knots, " + inputs.rate + " litres per hour for all engines")
         } else {
@@ -128,17 +130,16 @@ struct FuelSummary: View {
         }
         Text("Moving time only · Stay and idling excluded").font(.subheadline)
         ForEach(estimate.rows, id: \.title) { line in
-          ViewThatFits(in: .horizontal) {
-            HStack(alignment: .firstTextBaseline, spacing: 8) {
-              Text(line.title).bold()
-              Spacer(minLength: 0)
-              Text(line.reading).fixedSize()
-            }
-            VStack(alignment: .leading, spacing: 4) {
-              Text(line.title).bold()
-              Text(line.reading)
-            }
+          let layout =
+            type >= .xxLarge
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4))
+            : AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: 8))
+          layout {
+            Text(verbatim: line.title).bold()
+            if type < .xxLarge { Spacer(minLength: 0) }
+            Text(verbatim: line.reading)
           }
+          .fixedSize(horizontal: false, vertical: true)
           .accessibilityElement(children: .ignore)
           .accessibilityLabel(line.spoken)
         }

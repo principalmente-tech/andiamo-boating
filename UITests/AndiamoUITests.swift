@@ -689,11 +689,33 @@ extension AndiamoUITests {
     add(image)
     // Keep the type sweep independent of the pixel and geometry passes.
     // XCTest needs the system type environment when changing categories.
-    let types: [XCUIAccessibilityAuditType] = [.dynamicType, .all.subtracting(.dynamicType)]
+    let types: [XCUIAccessibilityAuditType] = [
+      .dynamicType, .contrast, .all.subtracting([.dynamicType, .contrast]),
+    ]
     for type in types {
+      let strip = app.scrollViews["instrument-strip"]
+      let viewport = type == .contrast && strip.exists ? strip.frame : CGRect.zero
       try app.performAccessibilityAudit(for: type) { issue in
+        guard let element = issue.element else { return false }
+        let label = element.label
+        let rect = element.frame
+        guard rect.minY.isFinite, rect.maxY.isFinite else { return false }
+        // A scrolled-away row can project onto unrelated chart pixels. Only
+        // discount that comparison when the row is wholly outside its clip
+        // and belongs to this strip. Log it separately for image review.
+        if type == .contrast, !viewport.isEmpty, !rect.isEmpty, !rect.intersects(viewport),
+          !label.isEmpty, !element.isHittable,
+          strip.descendants(matching: element.elementType)
+            .matching(NSPredicate(format: "label == %@", label)).count == 1
+        {
+          print(
+            "Audit finding offscreen contrast", name, label.prefix(48), Int(rect.minY),
+            Int(rect.maxY), Int(viewport.minY), Int(viewport.maxY))
+          return true
+        }
         print(
-          "Audit finding", name, issue.compactDescription, issue.element?.label.prefix(48) ?? "")
+          "Audit finding", name, issue.compactDescription, label.prefix(48), Int(rect.minY),
+          Int(rect.maxY))
         return false
       }
     }

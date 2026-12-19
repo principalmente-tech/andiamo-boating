@@ -198,7 +198,7 @@ struct Chart: View {
   }
 
   private func headline(_ text: String, short: String) -> some View {
-    Text(verbatim: type.isAccessibilitySize ? short : text)
+    Text(verbatim: type >= .xLarge ? short : text)
       .font(.headline).lineLimit(1).minimumScaleFactor(0.35)
       .frame(maxWidth: .infinity, alignment: .leading)
   }
@@ -226,8 +226,14 @@ struct Chart: View {
     let reading = summary.map { lead + ", " + $0 } ?? "\(label), \(model.notices.count) map notices"
     let shortened =
       lead == "Overview and seed marks · context only" ? "Overview · context only" : lead
-    let priority = first.map { $0.blocking ? "Entry blocked" : $0.category.rawValue }
-    let compact = priority ?? (shortened.hasPrefix("Overview") ? "Overview" : shortened)
+    let compact: String = {
+      if first?.blocking == true { return "Closed" }
+      if first != nil { return "Alert" }
+      if shortened.hasPrefix("Overview") { return "Overview" }
+      if shortened.hasPrefix("Arrival confirmed") { return "Arrived" }
+      if shortened.hasPrefix("Incomplete") { return "Gaps" }
+      return String(shortened.prefix(while: { $0 != "·" })).trimmingCharacters(in: .whitespaces)
+    }()
     let source = model.sample ? "Test · " : ""
     let secondary = summary ?? (warnings ? bulletin.count : "Warnings unavailable")
     let note =
@@ -259,7 +265,9 @@ struct Chart: View {
               )
               .resizable().scaledToFit().frame(width: 18, height: 18)
             }
-            headline(shortened, short: compact)
+            headline(
+              state.canMOB && shortened.hasPrefix("Incomplete") ? "Chart gaps" : shortened,
+              short: compact)
             if first != nil && state.status != .recording {
               Image(systemName: state.status.symbol).resizable().scaledToFit().frame(
                 width: 18, height: 18)
@@ -318,7 +326,8 @@ struct Chart: View {
             HStack(spacing: 4) {
               north
             }
-            Text(camera.label).font(.caption.bold())
+            Text(type.isAccessibilitySize && camera.label.hasSuffix("held") ? "Held" : camera.label)
+              .font(.caption.bold())
               .lineLimit(1).minimumScaleFactor(0.4).frame(height: 26)
           }
           .frame(width: camera.panned == nil ? 92 : 72, height: 56)
@@ -518,6 +527,18 @@ private struct ChartPainter {
       return
     }
     var occupied = [CGRect(x: frame.midX - 24, y: frame.midY - 24, width: 48, height: 48)]
+    if let trip {
+      let home = position(trip.home.point)
+      occupied.append(CGRect(x: home.x - 64, y: home.y - 55, width: 128, height: 66))
+      if let guidance = trip.guidance {
+        let target = position(guidance.route.path[guidance.leg + 1])
+        occupied.append(CGRect(x: target.x - 100, y: target.y - 80, width: 200, height: 100))
+      }
+    }
+    if let live {
+      let boat = position(live.point)
+      occupied.append(CGRect(x: boat.x - 32, y: boat.y - 32, width: 64, height: 64))
+    }
     for shape in features where shape.kind != "land" && shape.kind != "water" {
       guard !shape.plainListing, shape.visible(hiding: hidden) else { continue }
       let line = path(shape)
@@ -795,12 +816,19 @@ extension ChartPainter {
     drawGuidance(&context)
     if let trip {
       let home = position(trip.home.point)
-      let center = CGPoint(x: home.x, y: home.y - 28)
-      context.fill(
-        Path(CGRect(x: center.x - 26, y: center.y - 10, width: 52, height: 20)),
-        with: .color(Color(colors.land)))
-      context.draw(
-        Text("Home").font(.caption.bold()).foregroundColor(Color(colors.ink)), at: center)
+      let destination = trip.guidance.map { $0.route.path[$0.leg + 1] }
+      if destination != trip.home.point {
+        let label = context.resolve(
+          Text("Home").font(.caption.bold()).foregroundColor(Color(colors.ink)))
+        let size = label.measure(in: frame.size)
+        let box = CGRect(
+          x: home.x - size.width / 2, y: home.y - 12 - size.height, width: size.width,
+          height: size.height)
+        if frame.contains(box) {
+          context.fill(Path(box.insetBy(dx: -4, dy: -2)), with: .color(Color(colors.land)))
+          context.draw(label, in: box)
+        }
+      }
       if trip.end == nil && (live == nil || trip.openGap != nil) {
         let at = position(trip.last.point)
         let ring = Path(ellipseIn: CGRect(x: at.x - 11, y: at.y - 11, width: 22, height: 22))

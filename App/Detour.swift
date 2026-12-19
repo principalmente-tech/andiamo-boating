@@ -77,6 +77,7 @@ struct DetourControls: View {
   private var critical: InstrumentButton { InstrumentButton(colors: colors, critical: true) }
   @State private var entry = ""
   @State private var exact = ""
+  @Environment(\.dynamicTypeSize) private var type
 
   var body: some View {
     VStack(alignment: .leading, spacing: 8) {
@@ -89,10 +90,11 @@ struct DetourControls: View {
           Text("Dashed outline · Deviation limit only. Water inside may be unchecked.")
         }
         if let note = state.deviationNote { Text(note).bold() }
-        ViewThatFits(in: .horizontal) {
-          HStack(spacing: 8) { actions }
-          VStack(alignment: .leading, spacing: 8) { actions }
-        }.buttonStyle(critical).disabled(!state.canDetour)
+        let layout =
+          type >= .xxLarge
+          ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8))
+          : AnyLayout(HStackLayout(spacing: 8))
+        layout { actions }.buttonStyle(critical).disabled(!state.canDetour)
         if !state.canDetour { Text("Check position, leg and chart detail to review a route.") }
         DisclosureGroup("Deviation limit · " + String(trip.deviationNM) + " NM per side") {
           width
