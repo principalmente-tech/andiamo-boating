@@ -248,6 +248,11 @@ struct InstrumentStrip: View {
           panel.listOffset = max(0, offset)
         }
       }
+      .task(id: model.issueIndex) {
+        guard model.issueIndex != nil else { return }
+        await Task.yield()
+        reader.scrollTo("issue-caption", anchor: .top)
+      }
       .task(id: model.bays?.restore) {
         guard let state = model.bays, let id = state.restore else { return }
         await Task.yield()

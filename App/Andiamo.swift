@@ -394,7 +394,8 @@ final class ChartModel {
       let args = ProcessInfo.processInfo.arguments
       if let index = args.firstIndex(of: "--busy"), args.count > index + 3 {
         sample = true
-        sampleLargest = args[index + 2] == "largest"
+        sampleLargest =
+          args[index + 2] == "largest" && !args.contains("-UIPreferredContentSizeCategoryName")
         fixedAppearance = Appearance(rawValue: args[index + 1])
         strip = StripState(StripPosition(rawValue: args[index + 3]) ?? .collapsed)
         if args.contains("--record") || args.contains("--reopen") {
@@ -1320,7 +1321,6 @@ struct Helm: View {
   @AppStorage("appearance") private var appearance = Appearance.system
   @Environment(\.scenePhase) private var phase
   @Environment(\.colorScheme) private var system
-  @Environment(\.dynamicTypeSize) private var size
   @Environment(\.accessibilityReduceMotion) private var reduced
   @Environment(\.colorSchemeContrast) private var contrast
 
@@ -1410,7 +1410,9 @@ struct Helm: View {
     .tint(Color(colors.track))
     .buttonStyle(InstrumentButton(colors: colors))
     .preferredColorScheme(mode.scheme)
-    .dynamicTypeSize(model.sampleLargest ? .accessibility5 : size)
+    .transformEnvironment(\.dynamicTypeSize) { value in
+      if model.sampleLargest { value = .accessibility5 }
+    }
     #if DEBUG && targetEnvironment(simulator)
       .task {
         guard ProcessInfo.processInfo.environment["ANDIAMO_DENY_NETWORK"] == "1" else { return }
@@ -1441,6 +1443,15 @@ struct Helm: View {
           && (trip.canMOB || trip.listening || trip.active != nil || trip.live != nil
             || trip.status == .locating)
         {
+          #if DEBUG
+            if model.sample, ProcessInfo.processInfo.arguments.contains("live"),
+              let last = trip.live, Date().timeIntervalSince(last.time) >= 2
+            {
+              let fix = TripFix(point: last.point, time: Date(), error: last.error)
+              model.recording.send(.fix(trip.ticket, fix))
+              continue
+            }
+          #endif
           model.recording.send(.tick)
         }
       }
@@ -2336,7 +2347,6 @@ extension ChartModel {
         let outing = PublicOuting(center: center, scale: 0.07, boat: dense)
         let journal = TripJournal(directory: directory)
         let board = await queue.warnings()
-        let repeatJournal = TripJournal(directory: directory.appendingPathComponent("repeat"))
         if cold {
           let camera = try await queue.view()
           let restored = await queue.chart(camera)
@@ -2346,6 +2356,7 @@ extension ChartModel {
           report["restoredSelection"] = 1
           let trip = try outing.home(await queue.personal, area, board, journal)
           if dense {
+            let repeatJournal = try PublicOuting.repeatJournal(in: directory, cold: true)
             let repeated = try outing.home(
               await queue.personal, area, board, repeatJournal, divert: true)
             report["divertedSections"] = repeated.sections.count
@@ -2374,6 +2385,7 @@ extension ChartModel {
           try await queue.savePersonal(book)
           _ = try outing.outbound(book, area, board, journal, free: !dense)
           if dense {
+            let repeatJournal = try PublicOuting.repeatJournal(in: directory, cold: false)
             _ = try outing.outbound(book, area, board, repeatJournal, free: true, pauseAtTurn: true)
           }
         }

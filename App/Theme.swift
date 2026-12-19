@@ -37,7 +37,7 @@ struct InstrumentButton: ButtonStyle {
     configuration.label
       .font(.body.weight(.semibold))
       .padding(.horizontal, 5)
-      .frame(minWidth: side, minHeight: side)
+      .frame(minWidth: side + 1, minHeight: side + 1)
       .foregroundStyle(solid ? surface : ink)
       .background(solid ? ink : surface)
       .clipShape(RoundedRectangle(cornerRadius: 9))

@@ -16,6 +16,19 @@
       self.boat = boat
     }
 
+    /// A second trip must have independent chart pins as well as its own journal.
+    public static func repeatJournal(in directory: URL, cold: Bool) throws -> TripJournal {
+      let copy = directory.appendingPathComponent("repeat")
+      let file = copy.appendingPathComponent("chart.sqlite")
+      if !cold {
+        try FileManager.default.createDirectory(at: copy, withIntermediateDirectories: true)
+        let source = try Database(directory)
+        try source.execute("VACUUM INTO " + quoted(file.path))
+      }
+      guard FileManager.default.fileExists(atPath: file.path) else { throw Failure.noOutward }
+      return TripJournal(directory: copy)
+    }
+
     public func timedRoute(_ area: SavedArea, board: WarningBoard) throws -> Int {
       let half = 10 / (60 * cos(center.lat * .pi / 180))
       let start = Point(center.lon - half, center.lat)

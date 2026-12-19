@@ -62,7 +62,7 @@ def verify_files(folder, report, phone=None):
         if report.get(name) != f"platform=iOS Simulator,name={PHONES[name]},OS=26.5":
             return False
         counts = report.get(name + "Tests", {})
-        if not counts.get("totalTestCount") or counts["totalTestCount"] != counts.get("passedTests"):
+        if counts.get("totalTestCount", 0) < 26 or counts["totalTestCount"] != counts.get("passedTests"):
             return False
         scenes = [p.name for p in images if p.name.startswith(name + "-")]
         for marker in ("Day", "Night", "standard", "largest", "Collapsed", "Inspector",
@@ -257,8 +257,15 @@ def run():
         device_id = boot(device)
         result = temp / (name + ".xcresult")
         args = project + ["-destination", destination, "-derivedDataPath", temp / "build"]
-        if not execute(name, ["xcodebuild", "clean", "build", "test", *args,
-                              "-parallel-testing-enabled", "NO", "-resultBundlePath", result]):
+        common = [*args, "-parallel-testing-enabled", "NO"]
+        focused = temp / (name + "-decisions.xcresult")
+        targets = ["OpeningPlanningAudit", "FuelAudit", "SeparateClearanceAudit", "StayAndAlarmDecisions"]
+        checks = ["-only-testing:AndiamoUITests/AndiamoUITests/test" + test for test in targets]
+        if not execute(name + "-decisions", ["xcodebuild", "clean", "build", "test", *common,
+                                             *checks, "-resultBundlePath", focused]):
+            failed = True
+            result = focused
+        elif not execute(name, ["xcodebuild", "test-without-building", *common, "-resultBundlePath", result]):
             failed = True
         if not result.exists():
             break
@@ -300,7 +307,7 @@ def run():
         if before == report["images"] and counts["failedTests"]:
             diagnostic_scenes(device_id, temp / "build", folder, name)
             failed = True
-        if name == "current" and counts["totalTestCount"]:
+        if name == "current" and result != focused and counts["totalTestCount"]:
             report["profiles"] = profiles(temp / "build", folder)
             save()
         output("xcrun", "simctl", "shutdown", device_id)

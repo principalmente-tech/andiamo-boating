@@ -595,6 +595,9 @@ extension AndiamoUITests {
           let helm = app.buttons["live-instruments"]
           XCTAssertTrue(helm.waitForExistence(timeout: 10))
           XCTAssertTrue(helm.label.contains("Turn 1"))
+          if size == "largest" {
+            XCTAssertTrue(app.descendants(matching: .any)["next-turn"].isHittable)
+          }
           XCTAssertTrue(app.otherElements["chart-canvas"].label.contains("Turn 1"))
           XCTAssertTrue(app.buttons["mob"].isHittable)
           let image = XCTAttachment(screenshot: app.screenshot())
@@ -641,6 +644,9 @@ extension AndiamoUITests {
           let helm = app.buttons["live-instruments"]
           XCTAssertTrue(helm.waitForExistence(timeout: 10))
           XCTAssertTrue(helm.label.contains("Turn 1"))
+          if size == "largest" {
+            XCTAssertTrue(app.descendants(matching: .any)["next-turn"].isHittable)
+          }
           XCTAssertTrue(app.otherElements["chart-canvas"].label.contains("Turn 1"))
           let mob = app.buttons["mob"]
           XCTAssertTrue(mob.isHittable)
@@ -653,8 +659,10 @@ extension AndiamoUITests {
           capture("Deviation")
           if level == "Full list" {
             func reach(_ button: XCUIElement) {
-              for _ in 0..<18 where !button.isHittable { app.scrollViews.firstMatch.swipeUp() }
-              XCTAssertTrue(button.isHittable)
+              // XCTest scrolls to an existing control before tapping. Repeated
+              // full swipes can skip it completely, especially at large type.
+              XCTAssertTrue(button.waitForExistence(timeout: 10))
+              XCTAssertTrue(button.isEnabled)
               button.tap()
             }
             reach(app.buttons["rejoin"])
@@ -679,12 +687,15 @@ extension AndiamoUITests {
     image.name = name
     image.lifetime = .keepAlways
     add(image)
-    try app.performAccessibilityAudit { issue in
-      let element = issue.element
-      print(
-        "Audit finding", name, issue.compactDescription, element?.identifier ?? "",
-        element?.elementType.rawValue ?? 0, element?.frame ?? .zero)
-      return false
+    // Keep the type sweep independent of the pixel and geometry passes.
+    // XCTest needs the system type environment when changing categories.
+    let types: [XCUIAccessibilityAuditType] = [.dynamicType, .all.subtracting(.dynamicType)]
+    for type in types {
+      try app.performAccessibilityAudit(for: type) { issue in
+        print(
+          "Audit finding", name, issue.compactDescription, issue.element?.label.prefix(48) ?? "")
+        return false
+      }
     }
   }
 
@@ -720,6 +731,11 @@ extension AndiamoUITests {
     for (mode, size, minute) in [("Day", "standard", "0"), ("Night", "largest", "30")] {
       let app = XCUIApplication()
       app.launchArguments = ["--busy", mode, size, "Inspector", "--departures", minute, "--fuel"]
+      if app.launchArguments.contains("largest") {
+        app.launchArguments += [
+          "-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL",
+        ]
+      }
       app.launch()
       defer { app.terminate() }
       let fuel = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Fuel estimate."))
@@ -754,6 +770,11 @@ extension AndiamoUITests {
           "--busy", inbound ? "Night" : "Day", inbound ? "largest" : "standard", "Inspector",
           "--clearance",
         ] + (inbound ? ["--return"] : [])
+      if app.launchArguments.contains("largest") {
+        app.launchArguments += [
+          "-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL",
+        ]
+      }
       app.launch()
       defer { app.terminate() }
       let pending = app.buttons.matching(
@@ -809,6 +830,11 @@ extension AndiamoUITests {
     ] {
       let app = XCUIApplication()
       app.launchArguments = ["--busy", mode, size, level, "--guided", scene]
+      if app.launchArguments.contains("largest") {
+        app.launchArguments += [
+          "-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL",
+        ]
+      }
       app.launch()
       defer { app.terminate() }
       let mob = app.buttons["mob"]

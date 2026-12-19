@@ -452,7 +452,9 @@ struct PlotSheet: View {
         let issue = check.issues[i]
         Text("Leg \(issue.leg) · \(i+1) of \(check.issues.count)").font(.headline)
         if issue.isEstimate { Text(issue.crossingLabel).monospacedDigit() }
-        Text(issue.caption).monospacedDigit().accessibilityLabel(issue.spoken)
+        Text(verbatim: issue.caption).monospacedDigit().fixedSize(horizontal: false, vertical: true)
+          .padding(.vertical, 6).foregroundStyle(Color(colors.ink)).background(Color(colors.land))
+          .accessibilityLabel(issue.spoken).id("issue-caption")
           .accessibilityIdentifier("issue-focus")
         if let visit = check.encounters.first(where: { $0.indices.contains(i) }) {
           Text(result.direction.rawValue + " · Limiting · " + visit.title).bold()
@@ -470,6 +472,7 @@ struct PlotSheet: View {
               }
             } else {
               Text(pending ? "Decision pending" : "Acknowledged · Shortfall remains").bold()
+                .foregroundStyle(Color(colors.ink)).background(Color(colors.land))
               if pending && check.canReview && result.canDecide {
                 Button("Acknowledge this estimate") { model.acknowledge(visit.limiting) }
                   .buttonStyle(critical).disabled(model.failedSave)

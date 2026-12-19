@@ -7,6 +7,7 @@ struct Chart: View {
   let colors: ChartColors
   let projection: ChartProjection
   let increased: Bool
+  @Environment(\.dynamicTypeSize) private var type
   let bulletin: ChartBulletin
 
   @GestureState private var moving: (Corner, Point)?
@@ -197,12 +198,9 @@ struct Chart: View {
   }
 
   private func headline(_ text: String, short: String) -> some View {
-    ViewThatFits {
-      Text(text).font(.headline).fixedSize()
-      Text(text).font(.subheadline.bold()).fixedSize()
-      Text(short).font(.subheadline.bold()).lineLimit(1).minimumScaleFactor(0.4)
-    }
-    .frame(maxWidth: .infinity, alignment: .leading)
+    Text(verbatim: type.isAccessibilitySize ? short : text)
+      .font(.headline).lineLimit(1).minimumScaleFactor(0.35)
+      .frame(maxWidth: .infinity, alignment: .leading)
   }
 
   private var status: some View {
@@ -229,6 +227,11 @@ struct Chart: View {
     let shortened =
       lead == "Overview and seed marks · context only" ? "Overview · context only" : lead
     let priority = first.map { $0.blocking ? "Entry blocked" : $0.category.rawValue }
+    let compact = priority ?? (shortened.hasPrefix("Overview") ? "Overview" : shortened)
+    let source = model.sample ? "Test · " : ""
+    let secondary = summary ?? (warnings ? bulletin.count : "Warnings unavailable")
+    let note =
+      type.isAccessibilitySize && !warnings && summary == nil ? "No warnings feed" : secondary
     let back = model.recording.inspectedAlarm != nil || model.inspection != nil
     let icon = back ? "arrow.uturn.backward" : model.expanded ? "chevron.up" : "chevron.down"
     return HStack(spacing: 8) {
@@ -256,7 +259,7 @@ struct Chart: View {
               )
               .resizable().scaledToFit().frame(width: 18, height: 18)
             }
-            headline(shortened, short: priority ?? shortened)
+            headline(shortened, short: compact)
             if first != nil && state.status != .recording {
               Image(systemName: state.status.symbol).resizable().scaledToFit().frame(
                 width: 18, height: 18)
@@ -268,23 +271,12 @@ struct Chart: View {
             Image(systemName: icon).resizable().scaledToFit().frame(width: 16, height: 16)
           }
           .frame(maxHeight: 29)
-          HStack(spacing: 4) {
-            if model.sample { Text("Test").bold() }
-            if let summary {
-              Text(summary).bold().monospacedDigit()
-            } else if warnings {
-              Text(bulletin.count).monospacedDigit()
-              if !bulletin.summary.uncertain.isEmpty {
-                Text("Location uncertain").bold()
-              } else if let gap = bulletin.gap, lead != gap {
-                Text(gap)
-              }
-            } else {
-              Text("Warnings unavailable")
-            }
-          }
-          .font(.subheadline).lineLimit(1).minimumScaleFactor(0.4)
-          .frame(maxHeight: 26)
+          let uncertainty =
+            !bulletin.summary.uncertain.isEmpty ? "Location uncertain" : bulletin.gap
+          let extra = warnings && summary == nil && uncertainty != lead ? uncertainty : nil
+          Text(verbatim: source + note + (extra.map { " · " + $0 } ?? ""))
+            .font(.caption).bold().monospacedDigit().lineLimit(1).minimumScaleFactor(0.35)
+            .frame(maxHeight: 26)
         }
         .padding(.leading, state.canMOB ? 0 : 10)
         .frame(minWidth: 56, maxWidth: .infinity, minHeight: 64, maxHeight: 64, alignment: .leading)
@@ -326,7 +318,7 @@ struct Chart: View {
             HStack(spacing: 4) {
               north
             }
-            Text(camera.label).font(.subheadline.bold())
+            Text(camera.label).font(.caption.bold())
               .lineLimit(1).minimumScaleFactor(0.4).frame(height: 26)
           }
           .frame(width: camera.panned == nil ? 92 : 72, height: 56)

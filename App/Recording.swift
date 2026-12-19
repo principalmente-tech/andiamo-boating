@@ -121,10 +121,14 @@ final class Recording: NSObject, @preconcurrency CLLocationManagerDelegate {
     queued.insert(id)
     activation = id
     stream.continuation.yield((.mob(id, TimeZone.current.identifier), now))
-    UIImpactFeedbackGenerator(style: .medium).impactOccurred()
-    UIApplication.shared.sendAction(
-      #selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
     model?.comparisonOffer = nil
+    // Allow the pending mark to render before text input and haptic work.
+    Task { @MainActor in
+      await Task.yield()
+      UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+      UIApplication.shared.sendAction(
+        #selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
+    }
   }
 
   func collapse() {

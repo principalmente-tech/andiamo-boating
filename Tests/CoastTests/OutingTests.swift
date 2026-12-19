@@ -7,11 +7,22 @@
   @Test func outingAcrossLaunch() throws {
     let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
     defer { try? FileManager.default.removeItem(at: root) }
-    let area = FreeTripCoordinator.detourArea
+    let sample = FreeTripCoordinator.detourArea
+    let store = LocalStore(directory: root)
+    var chart = sample.chart
+    chart.revisions = ["display", "original"]
+    chart.downloaded = Date()
+    try store.promote(chart, id: sample.id, name: "Coast", pinned: false)
+    let area = try #require(try store.library(now: Date(), permitted: true).first)
+    #expect(area.edition != nil)
     for free in [false, true] {
       let outing = PublicOuting(center: Point(8.925, 44.4), scale: 0.001, boat: !free)
       let folder = root.appendingPathComponent(free ? "free" : "guided")
       let journal = TripJournal(directory: folder)
+      try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+      try FileManager.default.copyItem(
+        at: root.appendingPathComponent("chart.sqlite"),
+        to: folder.appendingPathComponent("chart.sqlite"))
       let book = try outing.plan(area, board: WarningBoard())
       let id = try outing.outbound(book, area, WarningBoard(), journal, free: free)
       let saved = try outing.home(book, area, WarningBoard(), journal)
@@ -19,10 +30,11 @@
       #expect(saved.stops.count == 1)
       #expect(!saved.gaps.isEmpty)
       #expect(saved.sections.count >= 2)
-      let alternate = TripJournal(directory: folder.appendingPathComponent("repeat"))
+      let alternate = try PublicOuting.repeatJournal(in: folder, cold: false)
       let repeatID = try outing.outbound(
         book, area, WarningBoard(), alternate, free: true, pauseAtTurn: true)
-      let diverted = try outing.home(book, area, WarningBoard(), alternate, divert: true)
+      let cold = try PublicOuting.repeatJournal(in: folder, cold: true)
+      let diverted = try outing.home(book, area, WarningBoard(), cold, divert: true)
       #expect(diverted.id == repeatID)
       #expect(diverted.sections.count >= 3)
       #expect(diverted.stops.count == 1)

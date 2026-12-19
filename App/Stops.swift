@@ -99,7 +99,8 @@ struct StopSheet: View {
   }
 
   @ViewBuilder private var results: some View {
-    TextField("Name, category or private note", text: $finder.query)
+    TextField("Search", text: $finder.query)
+      .accessibilityHint("Local name, category or private note")
       .autocorrectionDisabled().textInputAutocapitalization(.never)
       .frame(minHeight: 44).padding(.horizontal, 8)
       .overlay(RoundedRectangle(cornerRadius: 8).stroke(Color(colors.ink)))
