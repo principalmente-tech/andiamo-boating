@@ -730,6 +730,27 @@ extension AndiamoUITests {
   }
 
   @MainActor
+  private func auditWithTimeoutRecovery(
+    _ app: XCUIApplication, _ name: String, _ type: XCUIAccessibilityAuditType,
+    inspect: @escaping (XCUIAccessibilityAuditIssue) throws -> Bool
+  ) throws {
+    for attempt in 1...3 {
+      do {
+        try app.performAccessibilityAudit(for: type) { try inspect($0) }
+        return
+      } catch let error as NSError {
+        guard error.domain == "com.apple.xcode.xctest.accessibilityAudit", error.code == -56,
+          attempt < 3
+        else { throw error }
+        // The hosted simulator may still be processing the last audit.
+        // Preserve any reported issue and repeat only the interrupted scan.
+        print("Audit finding timeout", name, type.rawValue, attempt)
+        Thread.sleep(forTimeInterval: Double(attempt * 3))
+      }
+    }
+  }
+
+  @MainActor
   private func auditDecision(_ app: XCUIApplication, _ name: String) throws {
     let image = XCTAttachment(screenshot: app.screenshot())
     image.name = name
@@ -745,7 +766,7 @@ extension AndiamoUITests {
       let screen = app.frame
       let pixels = type == .contrast ? app.screenshot().image.cgImage : nil
       let viewport = type == .contrast && strip.exists ? strip.frame : CGRect.zero
-      try app.performAccessibilityAudit(for: type) { issue in
+      try auditWithTimeoutRecovery(app, name, type) { issue in
         guard let element = issue.element else { return false }
         let label = element.label
         let rect = element.frame

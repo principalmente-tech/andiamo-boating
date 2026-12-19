@@ -20,6 +20,15 @@ class Verification(unittest.TestCase):
             expected = identity("a"*40, "b"*40, "123", "1")
             self.assertFalse(validate_matrix(Path(tmp), expected))
 
+    def test_complete_ui_partition(self):
+        from verification import ui_groups
+        audits, journeys = ui_groups()
+        self.assertEqual(len(audits), 4)
+        self.assertGreaterEqual(len(journeys), 22)
+        self.assertFalse(set(audits) & set(journeys))
+        self.assertIn("testStayAndAlarmDecisions", audits)
+        self.assertIn("testMOBPriority", journeys)
+
     def test_exact_snapshot(self):
         expected = identity("a"*40, "b"*40, "123", "1")
         evidence = dict(expected, conclusion="success", suites=["CoastTests", "IntegrationTests",

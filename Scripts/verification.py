@@ -12,6 +12,15 @@ PHONES = {"current": "iPhone 17", "compact": "iPhone 17e", "large": "iPhone 17 P
 SUITES = ["CoastTests", "IntegrationTests"]
 
 
+def ui_groups():
+    source = Path(__file__).resolve().parents[1] / "UITests/AndiamoUITests.swift"
+    all_tests = re.findall(r"\bfunc (test\w+)\(", source.read_text())
+    audits = ["testOpeningPlanningAudit", "testFuelAudit", "testSeparateClearanceAudit", "testStayAndAlarmDecisions"]
+    if len(set(all_tests)) != len(all_tests) or not set(audits).issubset(all_tests):
+        raise ValueError("Unexpected UI test list")
+    return audits, [test for test in all_tests if test not in audits]
+
+
 def identity(sha, tree, run, attempt):
     repo = "principalmente-tech/andiamo-boating"
     return dict(repository=repo, event="push", branch="verification/51344253db0a9e02",
@@ -58,11 +67,15 @@ def verify_files(folder, report, phone=None):
     if sorted(report.get("suites", [])) != sorted(suites + phones):
         return False
     required = ["inventory.txt"] + [name + ".txt" for name in suites + phones]
+    required.extend(name + "-decisions.txt" for name in phones)
     for name in phones:
         if report.get(name) != f"platform=iOS Simulator,name={PHONES[name]},OS=26.5":
             return False
         counts = report.get(name + "Tests", {})
-        if counts.get("totalTestCount", 0) < 26 or counts["totalTestCount"] != counts.get("passedTests"):
+        if report.get(name + "Groups") != [len(group) for group in ui_groups()]:
+            return False
+        if (counts.get("totalTestCount", 0) != sum(report[name + "Groups"])
+                or counts["totalTestCount"] != counts.get("passedTests")):
             return False
         scenes = [p.name for p in images if p.name.startswith(name + "-")]
         for marker in ("Day", "Night", "standard", "largest", "Collapsed", "Inspector",
@@ -255,64 +268,69 @@ def run():
         report[name] = destination
         save()
         device_id = boot(device)
-        result = temp / (name + ".xcresult")
         args = project + ["-destination", destination, "-derivedDataPath", temp / "build"]
         common = [*args, "-parallel-testing-enabled", "NO"]
-        focused = temp / (name + "-decisions.xcresult")
-        targets = ["OpeningPlanningAudit", "FuelAudit", "SeparateClearanceAudit", "StayAndAlarmDecisions"]
-        checks = ["-only-testing:AndiamoUITests/AndiamoUITests/test" + test for test in targets]
-        if not execute(name + "-decisions", ["xcodebuild", "clean", "build", "test", *common,
-                                             *checks, "-resultBundlePath", focused]):
-            failed = True
-            result = focused
-        elif not execute(name, ["xcodebuild", "test-without-building", *common, "-resultBundlePath", result]):
-            failed = True
-        if not result.exists():
-            break
-        summary = json.loads(output("xcrun", "xcresulttool", "get", "test-results", "summary",
-                                    "--path", result))
-        counts = {k: summary[k] for k in ("totalTestCount", "passedTests", "failedTests", "skippedTests")}
+        groups = ui_groups()
+        counts = dict(totalTestCount=0, passedTests=0, failedTests=0, skippedTests=0)
         report[name + "Tests"] = counts
-        save()
-        if not counts["totalTestCount"]:
-            failed = True
-            break
-        export = temp / (name + "-attachments")
-        output("xcrun", "xcresulttool", "export", "attachments", "--path", result,
-               "--output-path", export)
-        before = report["images"]
-        for item in json.loads((export / "manifest.json").read_text()):
-            for attachment in item["attachments"]:
-                title = attachment["suggestedHumanReadableName"]
-                if not any(marker in title for marker in ("·", "MOB ", "Opening chart", "Local search", "New passage", "Independent return", "Later blocked crossing")):
-                    continue
-                source = export / attachment["exportedFileName"]
-                image = temp / "scene.jpg"
-                for size, quality in [(1390, 68), (1100, 60), (900, 52)]:
-                    output("sips", "-Z", str(size), "-s", "format", "jpeg", "-s", "formatOptions",
-                           str(quality), str(source), "--out", image)
-                    if image.stat().st_size <= 96000:
-                        break
-                used += image.stat().st_size
-                if used + sum(p.stat().st_size for p in folder.glob("diagnostic-*.jpg")) > 29 * 1024**2:
-                    raise ValueError("Incomplete capture at size cap")
-                report["images"] += 1
-                title = re.sub(r"[^\w .·()-]", "_", title)
-                image.rename(folder / f"{name}-{report['images']}-{title[:120]}.jpg")
-        if counts["totalTestCount"] != counts["passedTests"] or not counts["passedTests"] or before == report["images"]:
-            failed = True
+        report[name + "Groups"] = []
+        for index, tests in enumerate(groups):
+            label = name + "-decisions" if index == 0 else name
+            result = temp / (label + ".xcresult")
+            actions = ["clean", "build", "test"] if index == 0 else ["test-without-building"]
+            checks = ["-only-testing:AndiamoUITests/AndiamoUITests/" + test for test in tests]
+            passed = execute(label, ["xcodebuild", *actions, *common, *checks,
+                                     "-resultBundlePath", result])
+            if not result.exists():
+                failed = True
+                break
+            summary = json.loads(output("xcrun", "xcresulttool", "get", "test-results", "summary",
+                                        "--path", result))
+            for key in counts:
+                counts[key] += summary[key]
+            report[name + "Groups"].append(summary["totalTestCount"])
+            save()
+            if not summary["totalTestCount"]:
+                failed = True
+                break
+            before = report["images"]
+            export = temp / (label + "-attachments")
+            output("xcrun", "xcresulttool", "export", "attachments", "--path", result,
+                   "--output-path", export)
+            for item in json.loads((export / "manifest.json").read_text()):
+                for attachment in item["attachments"]:
+                    title = attachment["suggestedHumanReadableName"]
+                    if not any(marker in title for marker in ("·", "MOB ", "Opening chart", "Local search", "New passage", "Independent return", "Later blocked crossing")):
+                        continue
+                    source = export / attachment["exportedFileName"]
+                    image = temp / "scene.jpg"
+                    for size, quality in [(1390, 68), (1100, 60), (900, 52)]:
+                        output("sips", "-Z", str(size), "-s", "format", "jpeg", "-s", "formatOptions",
+                               str(quality), str(source), "--out", image)
+                        if image.stat().st_size <= 96000:
+                            break
+                    used += image.stat().st_size
+                    if used + sum(p.stat().st_size for p in folder.glob("diagnostic-*.jpg")) > 29 * 1024**2:
+                        raise ValueError("Incomplete capture at size cap")
+                    report["images"] += 1
+                    title = re.sub(r"[^\w .·()-]", "_", title)
+                    image.rename(folder / f"{name}-{report['images']}-{title[:120]}.jpg")
+            save()
+            if before == report["images"] and summary["failedTests"]:
+                diagnostic_scenes(device_id, temp / "build", folder, name)
+            shutil.rmtree(export)
+            shutil.rmtree(result)
+            if (not passed or before == report["images"] or summary["totalTestCount"] != len(tests)
+                    or summary["passedTests"] != len(tests) or summary["skippedTests"]):
+                failed = True
+                break
         else:
             report["suites"].append(name)
-        save()
-        if before == report["images"] and counts["failedTests"]:
-            diagnostic_scenes(device_id, temp / "build", folder, name)
-            failed = True
-        if name == "current" and result != focused and counts["totalTestCount"]:
+            save()
+        if name == "current" and len(report[name + "Groups"]) == len(groups):
             report["profiles"] = profiles(temp / "build", folder)
             save()
         output("xcrun", "simctl", "shutdown", device_id)
-        shutil.rmtree(export)
-        shutil.rmtree(result)
     if failed or (suites and not report.get("profiles")) or not verify_files(folder, report, phone):
         raise SystemExit("Incomplete simulator verification")
     report["conclusion"] = "success"
