@@ -144,7 +144,10 @@ struct FuelSummary: View {
           .accessibilityLabel(line.spoken)
         }
         if let arithmetic = estimate.arithmetic {
-          Text(arithmetic).font(.headline)
+          Text(verbatim: arithmetic).font(.headline)
+            .fixedSize(horizontal: false, vertical: true)
+            .padding(.vertical, 3)
+            .frame(maxWidth: .infinity, alignment: .leading)
             .accessibilityLabel(arithmetic.replacingOccurrences(of: " L", with: " litres"))
         }
         Text("Cost covers fuel burned only.").font(.subheadline)

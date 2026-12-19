@@ -40,7 +40,9 @@ struct DepartureSheet: View {
         ProgressView("Finding local clocks…")
       } else if model.showingFuel, let row = panel.current {
         if let block = row.headline {
-          Label(block, systemImage: "minus.octagon.fill").bold()
+          let title = block.components(separatedBy: " · ").prefix(2).joined(separator: " · ")
+          Label(title, systemImage: "minus.octagon.fill").bold()
+            .accessibilityLabel(block)
             .foregroundStyle(Color(colors.danger)).accessibilityIdentifier("planned-block")
         }
         if row.limit?.canReview == false {
